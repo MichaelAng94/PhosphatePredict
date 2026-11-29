@@ -984,6 +984,9 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
             n_masked = mask_family_sites(
                 raw_scores, list(site_set), masked_sites(mask_sites, k_id))
             scores = raw_scores.cpu().numpy()
+            # -inf 只用于把屏蔽位点排到末尾；AP 的候选集必须真正排除这些位点，
+            # 不能把 inf 交给 sklearn，也不能把它们当作普通负例计入 AP。
+            ap_candidates = ~np.isneginf(scores)
             # 一次性排出全部位点名次（1 为最高分）；并列按稳定排序处理
             order = np.argsort(-scores, kind='stable')
             rank = np.empty(num_site, dtype=np.int64)
@@ -995,7 +998,7 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
 
             label_vec = np.zeros(num_site, dtype=np.int8)
             label_vec[pos] = 1
-            ap = float(average_precision_score(label_vec, scores))
+            ap = float(average_precision_score(label_vec[ap_candidates], scores[ap_candidates]))
 
             fam_id = -1
             if kinase_labels is not None:
@@ -1022,8 +1025,8 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
                 row[f'hit@{K}'] = float(bool((pos_ranks <= K).any()))
             rows.append(row)
 
-            pooled_scores.append(scores.astype(np.float32, copy=False))
-            pooled_labels.append(label_vec)
+            pooled_scores.append(scores[ap_candidates].astype(np.float32, copy=False))
+            pooled_labels.append(label_vec[ap_candidates])
             pooled_ranks.append(pos_ranks)
 
         del fam_probs

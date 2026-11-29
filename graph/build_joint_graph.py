@@ -214,21 +214,34 @@ def load_site_features():
     return feat_dict
 
 # ==================== 加载全长底物蛋白 ESMC 特征 ====================
-def load_substrate_protein_features():
+def load_substrate_protein_features(needed_ids=None):
     """返回字典 {EPSD_ID: 1152 维 ESMC mean 特征张量}。
 
     读取 esmc_extractor.py 对 Total.fasta（全长底物蛋白）的提取输出
     （每个 .npy 含 mean:{34,35,36} 各 1152 维，取三层平均）。
     目录不存在或为空时返回空字典（上游自动退回纯窗口特征）。
+
+    注意：esmc_extractor.py 用 header 首个空白前的整串作为 name 与文件名，
+    而 Total.fasta 的 header 形如 `EP0000001|O00087|dld1`，因此这里统一在
+    '|' 处截断取第一段 EPSD_ID 作为键，与 site_id.rsplit('_',1)[0] 对齐。
+    否则会因键带 '|...' 后缀而零命中，site.x 全部被零填充。
+
+    needed_ids：仅加载这些 EPSD_ID（图中实际出现的蛋白），避免遍历并反序列化
+    protein_out 下全部 36 万个文件；为 None 时保持旧行为（加载整个目录）。
     """
     if not os.path.isdir(PROTEIN_FEATURE_DIR):
         raise FileNotFoundError(
             f"全长蛋白特征目录不存在: {PROTEIN_FEATURE_DIR}\n"
             f"先运行: python3 origin_data/esmc_extractor.py "
             f"--fasta origin_data/Total.fasta --out {PROTEIN_FEATURE_DIR}")
+    needed = set(needed_ids) if needed_ids is not None else None
     feat_dict = {}
     for fname in os.listdir(PROTEIN_FEATURE_DIR):
         if not fname.endswith('.npy'):
+            continue
+        # 文件名即 name（含 '|' 后缀），先截断判断是否需要，再决定是否读盘
+        epsd_id = os.path.splitext(fname)[0].split('|')[0]
+        if needed is not None and epsd_id not in needed:
             continue
         data = np.load(os.path.join(PROTEIN_FEATURE_DIR, fname), allow_pickle=True).item()
         mean_dict = data.get('mean') if isinstance(data, dict) else None
@@ -237,10 +250,12 @@ def load_substrate_protein_features():
         layer_feats = [mean_dict[l].flatten() for l in FEATURE_LAYERS if l in mean_dict]
         if not layer_feats:
             continue
-        # name 或文件名均为 EPSD_ID（Total.fasta 的 header）
-        epsd_id = data.get('name', os.path.splitext(fname)[0])
         feat_dict[epsd_id] = torch.tensor(np.mean(layer_feats, axis=0), dtype=torch.float)
-    logging.info(f"加载了 {len(feat_dict)} 个全长底物蛋白的 ESMC 特征")
+    if needed is not None:
+        logging.info(f"加载了 {len(feat_dict)}/{len(needed)} 个所需全长底物蛋白的 ESMC 特征"
+                     f"（protein_out 共 {sum(1 for f in os.listdir(PROTEIN_FEATURE_DIR) if f.endswith('.npy'))} 个文件，按需加载）")
+    else:
+        logging.info(f"加载了 {len(feat_dict)} 个全长底物蛋白的 ESMC 特征")
     return feat_dict
 
 # ==================== 使用 Node2Vec 生成激酶特征 ====================
@@ -399,9 +414,10 @@ def build_joint_graph():
     site_to_idx = {s: i for i, s in enumerate(all_sites)}
 
     # site.x 直接替换为全长蛋白 ESMC 特征（丢弃窗口 mean 特征，位点位点区分交给 motif 编码器）
-    protein_feat = load_substrate_protein_features()
-    prot_dim = next(iter(protein_feat.values())).shape[0]
+    # 先算出图中真正出现的蛋白集合，再按需加载，避免反序列化全部 36 万个 npy
     site_prots = [s.rsplit('_', 1)[0] for s in all_sites]
+    protein_feat = load_substrate_protein_features(needed_ids=set(site_prots))
+    prot_dim = next(iter(protein_feat.values())).shape[0]
     site_x = torch.zeros(len(all_sites), prot_dim)
     n_missing = 0
     for i, p in enumerate(site_prots):

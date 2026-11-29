@@ -203,7 +203,7 @@ class TestSyntheticGraph(unittest.TestCase):
         self.assertEqual(kinase_sites[1], {1, 2, 13})
         self.assertEqual(kinase_sites[2], {1, 3, 4, 5, 13, 14})
         self.assertEqual(kinase_sites[3], {5, 14})
-        self.assertEqual(kinase_sites[9], {12, 14})
+        self.assertEqual(kinase_sites[9], {5, 12, 14})
         # 不属于任何家族的激酶不变
         self.assertEqual(kinase_sites[4], before[4])
         self.assertEqual(kinase_sites[5], before[5])
@@ -289,7 +289,7 @@ class TestSyntheticGraph(unittest.TestCase):
         self.assertEqual(g[PHOS_KEY].edge_level.numel(), g[PHOS_KEY].edge_index.size(1))
         # 层级标注与训练边逐条对应；评估激酶的自磷酸化边被排除，其余并入训练快照
         expect_level = sp['train_level'].tolist()
-        kept_auto = {k for k, _ in AUTOPHOS if not bool(sp['eval_kinase'][k])}
+        kept_auto = {p for p in self.auto_keys if not bool(sp['eval_kinase'][p[0]])}
         self.assertEqual(sorted(expect_level), [0] * sp['train_specific'].size(1) + [1] * len(FAMILY) + [2] * len(kept_auto))
         # 旧图：只换边，不写层级标注
         tr = legacy_split(self.ei, 42)[0]

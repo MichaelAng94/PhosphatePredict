@@ -44,6 +44,8 @@ class Arr(np.ndarray):
             a = a.astype(np.int64)
         elif dtype == 'float32':
             a = a.astype(np.float32)
+        elif dtype == 'bool':
+            a = a.astype(np.bool_)
         return a.view(cls)
 
     def __array_finalize__(self, obj):
@@ -68,6 +70,7 @@ def _module(name, **attrs):
 
 
 _module('torch', tensor=lambda x, dtype=None: Arr(x, dtype), float='float32', long='int64',
+        bool='bool',
         zeros=lambda *shape, dtype=None: Arr(np.zeros(shape), dtype),
         empty=lambda shape, dtype=None: Arr(np.empty(shape, np.int64), dtype),
         stack=lambda xs, dim=0: Arr(np.stack([np.asarray(x) for x in xs], axis=dim)),
@@ -186,7 +189,7 @@ ks = pd.read_csv(f'{ROOT}/origin_data/kinase_substrate_pairs_detailed.csv', dtyp
 site_ids = set(ks.EPSD_ID.str.strip() + '_' + ks.Position.str.strip())
 prots = {s.rsplit('_', 1)[0] for s in site_ids}
 m.load_site_features = lambda: {s: Arr(np.ones(8, np.float32)) for s in site_ids}
-m.load_substrate_protein_features = lambda: {p: Arr(np.ones(16, np.float32)) for p in prots}
+m.load_substrate_protein_features = lambda needed_ids=None: {p: Arr(np.ones(16, np.float32)) for p in prots}
 ppi_nodes = set(pd.read_csv(m.PPI_CSV, dtype=str).preferredName_A.str.upper()) | set(
     pd.read_csv(m.PPI_CSV, dtype=str).preferredName_B.str.upper())
 m.generate_kinase_features_from_ppi = lambda csv, kl: {k: Arr(np.full(128, 7.0, np.float32)) for k in kl if k in ppi_nodes}
@@ -344,7 +347,7 @@ ks = pd.read_csv(m.KINASE_SUBSTRATE_CSV)
 ks['site_id'] = ks['EPSD_ID'] + '_' + ks['Position'].astype(str)
 row_nodes, row_levels = m.classify_kinase_rows(ks, ap)
 pair_level = {}
-for n, s, l in zip(row_nodes, row_levels):
+for n, s, l in zip(row_nodes, ks['site_id'], row_levels):
     if n:
         pair_level[(n, s)] = min(l, pair_level.get((n, s), l))
 bad = [(names[k], sites[s], int(l), pair_level.get((names[k], sites[s])))
