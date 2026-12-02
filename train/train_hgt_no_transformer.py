@@ -111,6 +111,11 @@ RETRIEVAL_NEG_MAX = 0.15          # 负样本反污染阈值：raw 谱值超此�
 # （ESM 相似 ≠ 底物相似——孤立/非典型激酶的错误先验比无先验更糟，如 TAF1/RON）
 RETRIEVAL_CONF_CENTER = 0.85      # 置信度中心（top1 相似度等于此值时 conf=0.5）
 RETRIEVAL_CONF_TEMP = 0.04        # 置信度温度（越小开关越陡）
+# R1 消融：True 时 retrieval_gate 冻结在初值 0，检索谱不再参与打分。
+# 与 USE_RETRIEVAL_PROFILE=False 的区别：谱仍然构建，谱驱动的负样本反污染（RETRIEVAL_NEG_MAX）保留，
+# 所以这一项只衡量"谱先验加分"本身的作用，是单变量对照。
+# 注意不能靠把 retrieval_gate 从 CALIB_PARAM_NAMES 里拿掉来消融：那样它只是换到主干学习率组，仍然会被训练。
+ABLATE_RETRIEVAL_PRIOR = True
 # ---- A1 全候选排序评估（方向 A）----
 # 随机 1:5 负采样下的 PR-AUC 只反映"能否区分少量随机负样本"；
 # 全候选排序把每个激酶放到全部位点上排序，直接对应真实候选空间的可发现性。
@@ -219,8 +224,7 @@ def attach_file_logging(tag):
 # 两门控只会沿平坦方向对称漂移，数值不可解释。
 # 注意 logit_scale 不在此列：它初值已是合理温度，只需微调；若也放大 lr 会一路
 # 冲到 clamp 上限，cosine×30 让 softmax 近似 one-hot、NCE 梯度归零，静默失效。
-CALIB_PARAM_NAMES = ('prior_weight',
-                    #  'retrieval_gate',
+CALIB_PARAM_NAMES = ('prior_weight', 'retrieval_gate',
                      'bilinear_gate', 'score_bias')
 
 
@@ -248,7 +252,7 @@ def calib_snapshot(model):
         'scale': (float(model.logit_scale.detach().clamp(max=math.log(30.0)).exp())
                   if hasattr(model, 'logit_scale') else ''),
         # 'fam_gate': float(model.prior_weight),
-        # 'ret_gate': float(model.retrieval_gate),
+        'ret_gate': float(model.retrieval_gate),
         'bil_gate': (float(model.bilinear_gate)
                      if hasattr(model, 'bilinear_gate') else ''),
     }
@@ -262,7 +266,7 @@ def format_calib(model):
     if snap['scale'] != '':
         parts.append(f"scale {snap['scale']:.2f}")
     # parts.append(f"fam {snap['fam_gate']:+.2f}")
-    # parts.append(f"ret {snap['ret_gate']:+.2f}")
+    parts.append(f"ret {snap['ret_gate']:+.2f}")
     if snap['bil_gate'] != '':
         parts.append(f"bil {snap['bil_gate']:+.2f}")
     return ' | '.join(parts)
@@ -1181,7 +1185,9 @@ def main():
     validate_model_select_metric()
     attach_file_logging('train_no_transformer')
     logging.info("实验：无 Transformer + 原始静态 ESM 检索谱；DEGREE_ALPHA=0.5，保留 ESM similar_to 图边"
-                 f"；选模指标={MODEL_SELECT_METRIC}")
+                 f"；选模指标={MODEL_SELECT_METRIC}"
+                 f"；检索谱先验消融={'开' if ABLATE_RETRIEVAL_PRIOR else '关'}"
+                 f"；早停耐心={EARLY_STOPPING_PATIENCE}")
     logging.info(f"独立 checkpoint: {CKPT_PATH}")
     # 1. 加载图数据
     logging.info("加载异构图...")
@@ -1326,6 +1332,11 @@ def main():
     # R1: 非参数静态谱矩阵注入（普通张量属性，不进 state_dict；
     # eval_checkpoint 需同样注入才能复现协议）。
     model.retrieval_profile = retrieval_log.to(DEVICE) if retrieval_log is not None else None
+    if ABLATE_RETRIEVAL_PRIOR:
+        # 必须在 build_optimizer 之前冻结：门控不进任何参数组，初值 0 保持不变，检索谱项恒为 0。
+        # 谱仍注入（eval_checkpoint 加载本 checkpoint 时门控同为 0，协议一致）。
+        model.retrieval_gate.requires_grad_(False)
+        logging.info("R1 消融：retrieval_gate 冻结为 0，检索谱不参与打分；谱驱动的负样本反污染保留")
 
     # 6. 损失函数与优化器
     criterion_class = nn.CrossEntropyLoss(ignore_index=-1)
