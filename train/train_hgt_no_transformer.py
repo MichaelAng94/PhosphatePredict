@@ -148,7 +148,7 @@ LR_PATIENCE = 3
 LR_FACTOR = 0.5
 LR_MIN = 1e-6
 EPOCHS = 2000
-EARLY_STOPPING_PATIENCE = 20
+EARLY_STOPPING_PATIENCE = 15
 EVAL_EVERY = 5                    # 每多少个 epoch 评估并输出一次（中间 epoch 不打印）
 
 RANDOM_SEED = 42
@@ -219,7 +219,8 @@ def attach_file_logging(tag):
 # 两门控只会沿平坦方向对称漂移，数值不可解释。
 # 注意 logit_scale 不在此列：它初值已是合理温度，只需微调；若也放大 lr 会一路
 # 冲到 clamp 上限，cosine×30 让 softmax 近似 one-hot、NCE 梯度归零，静默失效。
-CALIB_PARAM_NAMES = ('prior_weight', 'retrieval_gate',
+CALIB_PARAM_NAMES = ('prior_weight',
+                    #  'retrieval_gate',
                      'bilinear_gate', 'score_bias')
 
 
@@ -247,7 +248,7 @@ def calib_snapshot(model):
         'scale': (float(model.logit_scale.detach().clamp(max=math.log(30.0)).exp())
                   if hasattr(model, 'logit_scale') else ''),
         # 'fam_gate': float(model.prior_weight),
-        'ret_gate': float(model.retrieval_gate),
+        # 'ret_gate': float(model.retrieval_gate),
         'bil_gate': (float(model.bilinear_gate)
                      if hasattr(model, 'bilinear_gate') else ''),
     }
@@ -261,7 +262,7 @@ def format_calib(model):
     if snap['scale'] != '':
         parts.append(f"scale {snap['scale']:.2f}")
     # parts.append(f"fam {snap['fam_gate']:+.2f}")
-    parts.append(f"ret {snap['ret_gate']:+.2f}")
+    # parts.append(f"ret {snap['ret_gate']:+.2f}")
     if snap['bil_gate'] != '':
         parts.append(f"bil {snap['bil_gate']:+.2f}")
     return ' | '.join(parts)
