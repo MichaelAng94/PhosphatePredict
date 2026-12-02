@@ -153,7 +153,7 @@ LR_PATIENCE = 3
 LR_FACTOR = 0.5
 LR_MIN = 1e-6
 EPOCHS = 2000
-EARLY_STOPPING_PATIENCE = 15
+EARLY_STOPPING_PATIENCE = 12
 EVAL_EVERY = 5                    # 每多少个 epoch 评估并输出一次（中间 epoch 不打印）
 
 RANDOM_SEED = 42
