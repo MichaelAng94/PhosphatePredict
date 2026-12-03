@@ -47,6 +47,7 @@ def fasta2esm(
         output_dir,
         repr_layers:list=training_config['repr_layers'], # esmc-600m-2024-12 has 36 layers
         max_len:int=2048,          # 单条序列长度上限（ESMC 位置上限；超长序列截断）
+        per_residue:bool=False,    # 额外保存末层 per-residue 表示 [L,1152] float16
     ):
     if not os.path.isdir(output_dir):
         os.makedirs(output_dir)
@@ -94,6 +95,8 @@ def fasta2esm(
             continue    # 断点续传：已提取的跳过（失败重跑时只补缺）
         try:
             result={'name':name,'mean':dict()} # 1152
+            if per_residue:
+                result['residue']=None
             sequence=sequence_list[n][:max_len]
             protein = ESMProtein(sequence=sequence)
             protein_tensor = client.encode(protein)
@@ -102,6 +105,14 @@ def fasta2esm(
             for layer in repr_layers:
                 result['mean'][layer]=hidden_states[layer-1][0].cpu(
                     ).to(dtype=torch.float32).numpy()
+            if per_residue:
+                # 末层 per-residue 表示：hidden_states[l][0] 为 [seq_len(+BOS/EOS), 1152]，
+                # 剥掉首尾特殊 token 对齐原始序列长度 L（位置信息保留，供 motif 编码器用）
+                L = len(sequence)
+                res = logits_output.hidden_states[repr_layers[-1]-1][0].cpu(
+                    ).to(dtype=torch.float16).numpy()
+                res = res[1:1+L] if res.shape[0] >= L + 2 else res[:L]
+                result['residue'] = res
             np.save(out_file, result, allow_pickle=True)
         except Exception as e:
             # 单条失败不中断整批（显存不足/瞬时错误），记录后继续，重跑只补缺
@@ -254,5 +265,7 @@ if __name__=="__main__":
                         help='输出目录（.npy 每序列一个，含 mean:{34,35,36} 各 1152 维）')
     parser.add_argument('--max-len', type=int, default=2048,
                         help='单条序列长度上限，超出截断（默认 2048）')
+    parser.add_argument('--per-residue', action='store_true',
+                        help='额外保存末层 per-residue 表示 [L,1152] float16（P1 位点编码升级用）')
     args = parser.parse_args()
-    fasta2esm(args.fasta, args.out, max_len=args.max_len)
+    fasta2esm(args.fasta, args.out, max_len=args.max_len, per_residue=args.per_residue)
