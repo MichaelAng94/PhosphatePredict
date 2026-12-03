@@ -200,10 +200,8 @@ def main():
 
     namer = KinaseNamer.load()
     kn = P['kinase_names']
-    split_names = set(P['split'][f'{args.split}_k']) if args.split == 'test' else set(P['split']['val_k'])
-    split_names = {kn[int(i)] if str(i).isdigit() else str(i) for i in split_names}
-    # split['test_k'] 是激酶名数组（split_edges 返回），直接按字符串处理
-    split_names = set(str(x) for x in (P['split']['test_k'] if args.split == 'test' else P['split']['val_k']))
+    # split['test_k']/['val_k'] 是激酶节点索引数组（split_edges 返回），映射为名字
+    split_names = {kn[int(i)] for i in P['split'][f'{args.split}_k']}
 
     targets = []
     for k_id in range(len(kn)):
