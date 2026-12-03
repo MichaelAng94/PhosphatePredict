@@ -134,7 +134,8 @@ def main():
     pca.fit(flat)
     explained = float(pca.explained_variance_ratio_.sum())
     out = np.zeros((n, motif_len, args.pca_dim), dtype=np.float16)
-    out[idx] = pca.transform(flat).astype(np.float16)
+    red = pca.transform(flat).astype(np.float16)
+    out[idx] = red.reshape(len(idx), motif_len, args.pca_dim)   # 扁平(N*L,D) 还原回 (N,L,D)
     print(f'PCA {d_model} -> {args.pca_dim}（保留方差 {explained:.1%}）')
 
     data['site'].window_residue = torch.from_numpy(out)   # [num_site, 31, pca_dim] float16
