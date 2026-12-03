@@ -63,7 +63,7 @@ def main():
     ap.add_argument('--graph', default=GRAPH_PATH)
     ap.add_argument('--fasta', default=FASTA_PATH)
     ap.add_argument('--emb-dir', default=EMB_DIR)
-    ap.add_argument('--pca-dim', type=int, default=128)
+    ap.add_argument('--pca-dim', type=int, default=192)
     ap.add_argument('--force', action='store_true', help='已有 window_residue 时也强制重建')
     args = ap.parse_args()
 
