@@ -29,7 +29,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 GRAPH_PATH = str(PROJECT_ROOT / "origin_data/joint_hetero_graph_motif.pt")
-FASTA_PATH = str(PROJECT_ROOT / "origin_data/all_windows.fasta")
+FASTA_PATH = str(PROJECT_ROOT / "origin_data/phosphosite_windows.fasta")   # 注释位点窗口集（~3.7 万条）；
+# 注意不要用 all_windows.fasta（全蛋白组 2000 万+ S/T/Y 窗口，提取成本放大千倍且无必要）
 EMB_DIR = str(PROJECT_ROOT / "origin_data/substate/residue_out/")
 
 AA_ORDER = 'ACDEFGHIKLMNPQRSTVWY'   # 与 data_prep/add_motif_features.py 一致（字母序，1..20）
