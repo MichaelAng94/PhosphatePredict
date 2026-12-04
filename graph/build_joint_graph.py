@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-构建联合异构图：同时包含激酶-激酶 PPI 边和激酶-底物磷酸化边。
 激酶节点名 = HGNC 现用基因符号：KSR / PPI / ESM 特征里的原始名经别名表归一
 （data_prep/build_kinase_alias_map.py 生成），同一激酶的旧名与现用名
 （CDC2 与 CDK1、FRAP 与 MTOR…）合并为一个节点。
