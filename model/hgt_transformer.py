@@ -53,20 +53,14 @@ class SiteMotifEncoder(nn.Module):
     输出 [num_site, hidden_dim]，并入位点节点表示。
     """
     def __init__(self, motif_len: int, hidden_dim: int, vocab_size: int = 21,
-                 num_heads: int = 4, dropout: float = 0.2, res_dim: int = 0):
+                 num_heads: int = 4, dropout: float = 0.2):
         super().__init__()
-        # P1: res_dim>0 时输入改为 ESMC per-residue 表示 [N, L, res_dim]（PCA 降维后），
-        # 深层进化语义替浅层 BLOSUM 字符画像；res_dim=0 保持 BLOSUM 模式（旧图兼容）
-        self.res_dim = int(res_dim)
-        if self.res_dim > 0:
-            self.res_proj = nn.Linear(self.res_dim, hidden_dim)
-        else:
-            assert vocab_size >= 21, "需要 0=填充 + 20 种标准氨基酸"
-            self.token_embed = nn.Embedding(vocab_size, 20, padding_idx=0)
-            with torch.no_grad():
-                self.token_embed.weight[1:21] = _blosum62_for_order('ACDEFGHIKLMNPQRSTVWY')
-            self.token_embed.weight.requires_grad_(False)   # 冻结进化先验
-            self.embed_proj = nn.Linear(20, hidden_dim)
+        assert vocab_size >= 21, "需要 0=填充 + 20 种标准氨基酸"
+        self.token_embed = nn.Embedding(vocab_size, 20, padding_idx=0)
+        with torch.no_grad():
+            self.token_embed.weight[1:21] = _blosum62_for_order('ACDEFGHIKLMNPQRSTVWY')
+        self.token_embed.weight.requires_grad_(False)   # 冻结进化先验
+        self.embed_proj = nn.Linear(20, hidden_dim)
         self.pos_embed = nn.Parameter(torch.randn(1, motif_len, hidden_dim) * 0.02)
         # R2: 多核并联 CNN——3/5/7 分别对准中心 ±1、±2、±3 位局部基序
         self.convs = nn.ModuleList([
@@ -81,15 +75,11 @@ class SiteMotifEncoder(nn.Module):
         self.readout = nn.Linear(hidden_dim * 2, hidden_dim)
         self.dropout = nn.Dropout(dropout)
 
-    def forward(self, window: torch.Tensor, residue: torch.Tensor = None) -> torch.Tensor:
+    def forward(self, window: torch.Tensor) -> torch.Tensor:
         pad_mask = window == 0                      # [N, L]，True 表示填充
         keep = (~pad_mask).unsqueeze(-1).to(torch.float32)  # [N, L, 1] 填充位置归零
-        # P1: ESMC per-residue 输入（pad_mask 仍由整数窗口提供）；否则 BLOSUM 字符路径
-        if residue is not None and self.res_dim > 0:
-            h = self.res_proj(residue.to(self.pos_embed.dtype)) \
-                + self.pos_embed[:, :window.size(1)]
-        else:
-            h = self.embed_proj(self.token_embed(window)) + self.pos_embed[:, :window.size(1)]
+        # R2: BLOSUM62 替换得分嵌入（冻结）→ 投影 → +位置嵌入
+        h = self.embed_proj(self.token_embed(window)) + self.pos_embed[:, :window.size(1)]
         # 多核 CNN：[N, L, H] → [N, H, L] → 三核并联 → concat [N, L, 3H] → 融合 + GELU 残差
         x = h.transpose(1, 2)
         h_cnn = torch.cat([conv(x) for conv in self.convs], dim=1)   # [N, 3H, L]
@@ -136,13 +126,11 @@ class HGTTransformer(nn.Module):
         dropout: float = 0.2,
         motif_len: int = 0,              # 序列窗口长度；0 表示不使用 motif 特征
         motif_vocab: int = 21,           # 0=填充/未知, 1..20=标准氨基酸
-        motif_res_dim: int = 0,          # P1: ESMC per-residue 维度（PCA 后）；0=BLOSUM 模式
         num_groups: int = 0,             # P2-B2 大组数；0 表示不启用大组层级
         family_group_map: torch.Tensor = None,   # [num_families, num_groups] one-hot
     ):
         super().__init__()
         self.motif_len = motif_len
-        self.motif_res_dim = int(motif_res_dim)
 
         # ---- 输入投影：将不同特征映射到 hidden_dim ----
         self.kinase_proj = Linear(esm_dim + n2v_dim, hidden_dim)
@@ -151,7 +139,6 @@ class HGTTransformer(nn.Module):
             self.motif_encoder = SiteMotifEncoder(
                 motif_len, hidden_dim,
                 vocab_size=motif_vocab, num_heads=num_heads, dropout=dropout,
-                res_dim=motif_res_dim,
             )
 
         # ---- HGT 层（异构消息传递） ----
@@ -303,13 +290,7 @@ class HGTTransformer(nn.Module):
                     "模型启用了 motif 编码(motif_len>0)，但图中缺少 data['site'].window；"
                     "请先运行 data_prep/add_motif_features.py 生成带 window 的图"
                 )
-            # P1: 图中带 window_residue（ESMC per-residue, PCA 降维）且模型启用时走深度编码路径
-            residue = getattr(data['site'], 'window_residue', None) \
-                if self.motif_res_dim > 0 else None
-            site_x = site_x + self.motif_encoder(
-                window.to(site_x.device),
-                residue.to(site_x.device) if residue is not None else None,
-            )
+            site_x = site_x + self.motif_encoder(window.to(site_x.device))
 
         # 2. HGT 消息传递
         x_dict = {'kinase': kinase_x, 'site': site_x}
