@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-双任务联合训练：激酶家族分类 + 激酶-底物关系预测
-共享 GNN 编码器 (HGT + Transformer)
+带 Transformer 版（与 train_hgt_no_transformer.py 5c69333 完全一致，唯一差异：
+全局 Transformer 恢复为 1 层 HGT 之后的节点自注意力）。激酶家族分类 + 激酶-底物关系预测。
+保留 ESM similar_to 图边、静态检索底物谱及其负采样反污染，不使用大组重加权。
+DEGREE_ALPHA=0.5，其余数据划分、随机种子、损失函数及训练超参数保持不变。
 
 划分协议（链接预测）：SPLIT_MODE='kinase' 时按激酶整体留出（cold-start），
   验证/测试激酶的全部磷酸化边不进入训练图，模拟暗激酶（无已知底物）的零样本条件；
@@ -11,11 +13,21 @@
   避免验证/测试边泄漏进 HGT 消息传递导致指标虚高。
 负采样：对正样本做单侧破坏（默认保留激酶替换位点），并以全量正边索引过滤，
   避免把未标注的真实边（尤其暗激酶的边）当作负样本。
+评估口径（两套并列，不可互相替代）：
+  1) 随机 1:5 负采样 PR-AUC —— "能否区分少量随机负样本"（监控口径）；
+  2) A1 全候选排序（FULL_RANK_EVAL）—— 每个激酶在**全部位点**上排序，报告
+     Recall@K / Precision@K / Hits@K / MRR / 正例中位秩 / full AP，并按已知底物数
+     与家族分层；未标注位点按负例处理，绝对值偏保守，用于衡量真实候选可发现性。
+模型选择 / 早停（MODEL_SELECT_METRIC）：默认取全候选排序 val Hits@10（口径 2），
+  即"top-10 内至少命中一个真实底物"的激酶占比，与真实用途对齐；
+  'full_rank_ap' / 'pr_auc' 为对照口径（详见配置区注释）。
 """
 
 from collections import defaultdict
 from pathlib import Path
 
+import math
+import csv
 import os
 import sys
 import time
@@ -41,8 +53,9 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from model.hgt_transformer import HGTTransformer
 from data_prep.kinase_names import KinaseNamer, load_family_table
-from data_prep.edge_levels import apply_family_context, apply_train_edges, read_edge_levels, split_edges
-from full_rank_eval import evaluate_full_candidate_ranking, format_full_rank_short
+from data_prep.edge_levels import (apply_family_context, apply_train_edges, mask_family_sites, masked_sites,
+                                    read_edge_levels, split_edges)
+
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 plt.rcParams['font.sans-serif'] = ['Arial', 'Helvetica', 'DejaVu Sans']
@@ -67,25 +80,11 @@ RANKING_MARGIN = 1.0              # L3 排序损失间隔
 EDGE_DROP_RATIO = 0.3             # L1 冷启动模拟：每轮随机屏蔽的训练激酶比例（其磷酸化边只退出消息传递，仍计入损失）
 # ---- P1 排序目标改造 ----
 HARD_NEG_PROBS = (0.4, 0.3, 0.3)  # 训练负样本策略混合比例: (随机tail, 同家族激酶head, 同蛋白位点tail)
-DEGREE_ALPHA = 0.5                # 激酶均衡采样: 正边采样权重 ∝ 1/deg(kinase)^alpha（0=旧均匀采样, 1=完全均衡）
-# ---- 分层冷启动采样（训练侧）：稀有家族模式强化 ----
-# 直觉：holdout 激酶的冷启动预测靠"同家族训练成员"继承家族级模式（原型/检索谱/基序偏好），
-# 独苗或稀有家族（训练成员 1~3 个）的家族模式在共享参数里梯度信号稀薄 → 其同家族
-# holdout 成员迁移失败。按家族在训练集中的有效成员数分层加权，强化稀有家族模式；
-# 只动训练采样分布，划分协议/评估完全不变，历史指标可比。
-STRATIFIED_COLD_START = True
-FAMILY_RARITY_TIERS = (1, 3, 9)    # 家族训练成员数分界：1(独苗) / 2-3 / 4-9 / >=10 四档
-FAMILY_RARITY_WEIGHTS = (3.0, 2.0, 1.5, 1.0)   # 各档采样倍数
-ORPHAN_WEIGHT = 1.5                # 无家族标签训练激酶的倍数（中等强化，其模式无显式家族通道）
+DEGREE_ALPHA = 0.5              # 激酶均衡采样: 正边采样权重 ∝ 1/deg(kinase)^alpha（0=旧均匀采样, 1=完全均衡）
 LAMBDA_NCE = 0.4                  # L4 批内对比损失权重（InfoNCE，直接优化排序）
 NCE_TEMP = 0.2                    # L4 温度
 NCE_BATCH = 256                   # L4 子批大小（B×B 交叉打分，OOM 时调小）
 STEPS_PER_EPOCH = 6              # A: 每 epoch 采样+梯度更新次数（L1 边丢弃随每次采样刷新，等效步数 ×K）
-# ---- B: 全候选 listwise 排序目标（训练对齐真实应用口径：给定激酶在全部位点中排序）----
-LAMBDA_LIST = 0.08                # B listwise 损失权重；0 关闭
-LIST_TEMP = 0.5                  # B 温度（logits/τ 后做全候选 softmax；τ 越小越聚焦 top 错误）
-LIST_KINASES = 8                 # B 每步参与全候选 listwise 的激酶数（显存 OOM 时调小）
-FULL_RANK_EVERY = 25             # B 训练期每 N 个 epoch 在 val 上跑一次全候选监控（0=只在结束时算）
 # ---- P2 结构改造 ----
 ESM_KNN_K = 10                   # B1: ESM-kNN 候选池大小（每个激酶考虑 top-K 相似邻居）
 ESM_SIM_MIN = 0.75               # B1: 余弦相似度下限——候选低于此值不连边（自适应度数，防噪声边）
@@ -93,6 +92,7 @@ ESM_FALLBACK_K = 1               # B1: 保底邻居数——低于阈值的激�
 NUM_KINASE_GROUPS = 12           # B2: 家族→大组层级的大组数（KMeans 聚家族 ESM 质心）
 LAMBDA_GROUP = 0.5               # B2: 大组辅助分类损失权重
 # ---- R1 检索式底物谱先验 ----
+USE_RETRIEVAL_PROFILE = True    # 启用原始静态 ESM 检索谱和基于谱的负样本反污染
 RETRIEVAL_TOP_M = 20              # 每个激酶检索的 ESM 近邻训练激酶数（谱的支撑面）
 RETRIEVAL_TAU = 0.05              # 检索 softmax 温度（越小越接近硬 kNN，越大越接近家族均值）
 RETRIEVAL_SCALE = 10.0            # 谱值 log1p 前的线性缩放（控制先验动态范围）
@@ -101,15 +101,45 @@ RETRIEVAL_NEG_MAX = 0.15          # 负样本反污染阈值：raw 谱值超此�
 # （ESM 相似 ≠ 底物相似——孤立/非典型激酶的错误先验比无先验更糟，如 TAF1/RON）
 RETRIEVAL_CONF_CENTER = 0.85      # 置信度中心（top1 相似度等于此值时 conf=0.5）
 RETRIEVAL_CONF_TEMP = 0.04        # 置信度温度（越小开关越陡）
-PPI_RETRIEVAL_SIM = 0.9           # PPI 邻居（训练激酶侧）注入检索池的相似度，与 ESM 近邻统一 top-m 竞争；0=关闭
+# ---- A1 全候选排序评估（方向 A）----
+# 随机 1:5 负采样下的 PR-AUC 只反映"能否区分少量随机负样本"；
+# 全候选排序把每个激酶放到全部位点上排序，直接对应真实候选空间的可发现性。
+# 未标注位点按负例处理（保守口径），因此绝对值偏低，重点是相对比较与分层结构。
+FULL_RANK_EVAL = True             # 是否启用全候选排序指标
+FULL_RANK_KS = (10, 20, 50, 100)  # Recall@K 的 K 列表
+FULL_RANK_HIT_KS = (1, 10, 20)    # Hits@K：top-K 内至少命中一个真实底物的激酶比例
+FULL_RANK_EVERY = 25              # 降频监控间隔（仅选模指标不是全候选时生效；选模用全候选时每次评估都算，此参数忽略）
+FULL_RANK_MAX_KINASES = 0         # 训练期监控最多评估的激酶数（0=全部；最终评估恒为全部）
+FULL_RANK_SITE_CHUNK = 8192       # 位点分块大小，控制显存
+FULL_RANK_OUT_DIR = str(PROJECT_ROOT / "analysis/full_rank")  # 逐激酶/家族/分层结果输出目录
+# ---- 模型选择 / 早停指标 ----
+# 可选值（main() 启动时校验，写错直接报错，不会静默换口径）：
+#   'hit@K'        全候选排序 val Hits@K——top-K 内至少命中一个真实底物的激酶占比，
+#                  K 须取自 FULL_RANK_HIT_KS（1/10/20）；
+#   'full_rank_ap' 全候选排序 val Macro-AP（逐激酶 full AP 宏平均；稀疏激酶上噪声大）；
+#   'pr_auc'       旧的 1:5 随机负采样 val PR-AUC（对照）。
+# 选前两类时每次评估（EVAL_EVERY）都计算全候选排序（val 90 激酶，实测 <1s/次，
+# FULL_RANK_EVERY 降频被忽略）；早停 patience 语义不变（仍按评估事件计数）。
+# 注意 Hits@K 是离散指标：val 90 个激酶 → 取值步长 1/90≈0.011，训练中经常持平。
+# 持平不算改善：不覆盖已存的 checkpoint（保留最早达到该水平的 epoch），照常累计早停计数。
+MODEL_SELECT_METRIC = 'hit@10'
+# 全候选排序结果 fr 中可作为选模指标的键：指标名 -> fr 字段名
+FR_SELECT_KEYS = {'full_rank_ap': 'macro_ap',
+                  **{f'hit@{K}': f'hit@{K}_rate' for K in FULL_RANK_HIT_KS}}
 LEARNING_RATE = 9e-5
-# LR 调度：连续 LR_PATIENCE 次评估（每次间隔 5 epoch）Val PR-AUC 不涨则降半档，
+# 门控/偏置等标定参数单独参数组：它们从 0（或极小值）起步且是整项先验的乘子，
+# Adam 在 lr=9e-5、6 步/epoch 下累计最大位移只有约 0.29，门控会"走不动"，
+# 先验等于从未启用。给它们更高的 lr，才能在训练期内真正被拟合。
+GATE_LR = 5e-4
+GATE_LR_MIN = 1e-4
+# LR 调度：连续 LR_PATIENCE 次评估（每次间隔 EVAL_EVERY epoch）Val PR-AUC 不涨则降半档，
 # 下限 LR_MIN；与早停独立，不重置早停计数器
 LR_PATIENCE = 3
 LR_FACTOR = 0.5
 LR_MIN = 1e-6
 EPOCHS = 2000
 EARLY_STOPPING_PATIENCE = 20
+EVAL_EVERY = 5                    # 每多少个 epoch 评估并输出一次（中间 epoch 不打印）
 
 RANDOM_SEED = 42
 torch.manual_seed(RANDOM_SEED)
@@ -119,7 +149,7 @@ np.random.seed(RANDOM_SEED)
 # WSL 下写 /mnt/d（Windows 盘）时，.pt 文件可能被 Windows 侧瞬时占用
 # （Defender 实时扫描 / 同步盘 / 备份），直接 torch.save 会偶发 "cannot be opened"。
 date_str = time.strftime("%Y%m%d_%H%M%S", time.localtime())
-CKPT_PATH = str(PROJECT_ROOT / "model/best_joint_model_{}.pt".format(date_str))
+CKPT_PATH = str(PROJECT_ROOT / "model/best_joint_model_trans_{}.pt".format(date_str))
 
 def save_checkpoint(model, path=CKPT_PATH, retries=5):
     """先写 .tmp 再 os.replace 原子替换（避免半写损坏已有最佳模型）；
@@ -149,6 +179,84 @@ def load_checkpoint(path=CKPT_PATH, retries=5):
                 time.sleep(1.0 * attempt)
     raise RuntimeError(f"无法读取 checkpoint: {path}")
 
+
+# ==================== 训练过程本地保存（日志 + 指标 CSV）====================
+# 控制台输出同时写入 logs/<tag>_<时间戳>.log
+LOG_DIR = PROJECT_ROOT / "logs"
+METRICS_FIELDS = [
+    'epoch', 'loss', 'fam', 'link', 'rank', 'nce', 'grp',
+    'train_acc', 'val_acc', 'val_gacc', 'train_auc', 'val_auc', 'val_pr_auc',
+    'val_f1_0p5', 'val_thr', 'val_f1_cal', 'val_prec_cal', 'val_rec_cal',
+    'scale', 'fam_gate', 'ret_gate', 'bil_gate',
+]
+
+def attach_file_logging(tag):
+    """根 logger 增加文件输出，并新建指标 CSV（含表头）。返回两个路径。"""
+    global _metrics_path
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIR / f"{tag}_{date_str}.log"
+    handler = logging.FileHandler(log_path, encoding='utf-8')
+    handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+    logging.getLogger().addHandler(handler)
+    logging.info(f"训练日志本地保存: {log_path}")
+    return str(log_path)
+
+# ==================== 门控/偏置的可训练性 ====================
+# 这些标量以 0（或极小值）为初值、且是整项先验/交互的乘子，梯度量级与主干不同。
+# 与主干共用 lr=9e-5 时，Adam 在 6×530 步内的最大位移只有约 0.29——
+# 之前诊断出的 family_gate=+0.343 正好卡在这个上限，说明它不是收敛值。
+# 大组先验（group_prior_weight）已删除：它与家族先验函数空间重合，
+# 两门控只会沿平坦方向对称漂移，数值不可解释。
+# 注意 logit_scale 不在此列：它初值已是合理温度，只需微调；若也放大 lr 会一路
+# 冲到 clamp 上限，cosine×30 让 softmax 近似 one-hot、NCE 梯度归零，静默失效。
+CALIB_PARAM_NAMES = ('prior_weight', 'retrieval_gate',
+                     'bilinear_gate', 'score_bias')
+
+
+def build_optimizer(model, lr, gate_lr, weight_decay):
+    """门控/偏置单独参数组（gate_lr），主干保持 lr。"""
+    gate_params, main_params = [], []
+    for name, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        (gate_params if name in CALIB_PARAM_NAMES else main_params).append(p)
+    optimizer = optim.Adam([
+        {'params': gate_params, 'lr': gate_lr, 'weight_decay': weight_decay},
+        {'params': main_params, 'lr': lr, 'weight_decay': weight_decay},
+    ])
+    logging.info(
+        f"优化器: 门控/偏置 {len(gate_params)} 个参数 @ lr={gate_lr:g}，"
+        f"主干 {len(main_params)} 个 @ lr={lr:g}"
+    )
+    return optimizer, gate_params
+
+
+def calib_snapshot(model):
+    """当前门控/偏置取值，用于日志与 CSV；空串表示该模型没有这一项。"""
+    snap = {
+        'scale': (float(model.logit_scale.detach().clamp(max=math.log(30.0)).exp())
+                  if hasattr(model, 'logit_scale') else ''),
+        # 'fam_gate': float(model.prior_weight),
+        'ret_gate': float(model.retrieval_gate),
+        'bil_gate': (float(model.bilinear_gate)
+                     if hasattr(model, 'bilinear_gate') else ''),
+    }
+    return snap
+
+
+def format_calib(model):
+    """一行紧凑的标定状态，直接拼进评估日志。"""
+    snap = calib_snapshot(model)
+    parts = []
+    if snap['scale'] != '':
+        parts.append(f"scale {snap['scale']:.2f}")
+    # parts.append(f"fam {snap['fam_gate']:+.2f}")
+    parts.append(f"ret {snap['ret_gate']:+.2f}")
+    if snap['bil_gate'] != '':
+        parts.append(f"bil {snap['bil_gate']:+.2f}")
+    return ' | '.join(parts)
+
+
 # ==================== 加载数据 ====================
 def load_kinase_family_labels(kinase_nodes, family_file, return_names=False):
     """
@@ -156,11 +264,11 @@ def load_kinase_family_labels(kinase_nodes, family_file, return_names=False):
     参数:
         kinase_nodes: list, 所有激酶节点名称（按字母排序，与图中顺序一致）
         family_file: 文件路径（包含 Name, Family 两列）
-        return_names: bool, 额外返回家族名列表（按标签 id 排序，供全候选评估的家族分层用）
+        return_names: 额外返回 id→家族名列表（LabelEncoder 的类别顺序，供分层报告使用）
     返回:
         labels: torch.LongTensor, 长度为 len(kinase_nodes)，没有标签的为 -1（忽略）
         num_classes: int
-        family_names: list（仅 return_names=True 时）
+        family_names: list[str]（仅 return_names=True 时）
     """
     df = load_family_table(family_file)   # 新表 kinase_family.csv（规范名）；兼容旧 xls
     # 归一化激酶名称（与构建图时一致：大写，不删数字）
@@ -184,15 +292,13 @@ def load_kinase_family_labels(kinase_nodes, family_file, return_names=False):
     num_classes = len(families)
     logging.info(f"激酶家族类别数: {num_classes}, 有标签的激酶数: {(labels != -1).sum().item()}")
     if return_names:
-        return labels, num_classes, list(le.classes_)
+        return labels, num_classes, [str(c) for c in le.classes_]
     return labels, num_classes
 
-def add_esm_knn_edges(data, k=10, sim_min=0.75, train_kinase_mask=None):
+def add_esm_knn_edges(data, k=10, sim_min=0.75):
     """P2-B1（精细化）: 每个激酶取 ESM 余弦 top-k 候选，仅保留 sim>=sim_min 的连边
     （自适应度数：近亲多的激酶多连、无近亲的激酶不连噪声边），对称化去重。
-    仅用序列特征、无任何标注泄漏。k<=0 时写入空边集保持图结构与 metadata 一致。返回边数。
-    train_kinase_mask [n] 可选：非训练激酶只能从训练激酶中选择相似边来源，
-    训练激酶的候选范围保持不变；被屏蔽候选也不会用于保底连接。"""
+    仅用序列特征、无任何标注泄漏。k<=0 时写入空边集保持图结构与 metadata 一致。返回边数。"""
     esm = data['kinase'].esm_x
     n = esm.size(0)
     if k <= 0 or n <= 1:
@@ -201,18 +307,6 @@ def add_esm_knn_edges(data, k=10, sim_min=0.75, train_kinase_mask=None):
     esm_n = torch.nn.functional.normalize(esm, dim=-1)
     sim = esm_n @ esm_n.t()
     sim.fill_diagonal_(-1.0)
-    candidate_valid = torch.ones(n, n, dtype=torch.bool, device=esm.device)
-    candidate_valid.fill_diagonal_(False)
-    if train_kinase_mask is not None:
-        train_kinase_mask = train_kinase_mask.to(device=esm.device, dtype=torch.bool)
-        if train_kinase_mask.numel() != n:
-            raise ValueError(f'train_kinase_mask 长度应为 {n}，实际为 {train_kinase_mask.numel()}')
-        # 仅限制非训练目标 -> 非训练来源；训练目标的候选范围不变
-        blocked = (~train_kinase_mask).unsqueeze(1) & (~train_kinase_mask).unsqueeze(0)
-        candidate_valid &= ~blocked
-        sim = sim.masked_fill(blocked, -1.0)
-        logging.info(f"P2-B1: {int((~train_kinase_mask).sum())} 个非训练激酶的相似边检索源 "
-                     f"已限制为 {int(train_kinase_mask.sum())} 个训练激酶")
     k_eff = min(k, n - 1)
     topv, topi = sim.topk(k_eff, dim=-1)          # 候选相似度 + 索引
     # B1 数据质量诊断：近零范数 ESM 向量（疑似缺失嵌入零填充）无法产生有意义的相似边
@@ -221,15 +315,14 @@ def add_esm_knn_edges(data, k=10, sim_min=0.75, train_kinase_mask=None):
     if bad:
         logging.warning(f"P2-B1: {bad} 个激酶 ESM 向量范数近零（疑似缺失嵌入零填充），"
                         f"其相似边与输入特征均不可靠，请检查上游 ESM 数据")
-    valid = candidate_valid.gather(1, topi)
-    keep = (topv >= sim_min) & valid
+    keep = topv >= sim_min
     # B1 保底邻居：无邻居激酶强制连 top-ESM_FALLBACK_K 个候选（topv 已按相似度降序），
     # sim_min 只负责截断邻居过多的激酶——保证每个冷启动激酶都有近亲可继承底物特异性
     deg = keep.sum(dim=1)
     iso_mask = deg < ESM_FALLBACK_K
     if iso_mask.any():
         fb_cols = torch.arange(k_eff, device=esm.device).unsqueeze(0) < ESM_FALLBACK_K
-        keep = keep | (iso_mask.unsqueeze(1) & fb_cols & valid)
+        keep = keep | (iso_mask.unsqueeze(1) & fb_cols)
         logging.info(f"P2-B1: {int(iso_mask.sum())} 个激酶低于阈值无相似边，"
                      f"已强制连 top-{ESM_FALLBACK_K} 保底邻居（其 top1 相似度 median="
                      f"{topv[iso_mask, 0].median():.3f}，过低则说明 ESM 嵌入本身可疑）")
@@ -340,23 +433,17 @@ def _generate_negatives(pos_k, pos_s, num_kinase, num_site,
 
 def build_retrieval_profile(esm, train_kinase_mask, train_edge_index, num_site,
                             top_m=20, tau=0.05, scale=10.0,
-                            conf_center=0.85, conf_temp=0.04,
-                            ppi_edge_index=None, ppi_sim=0.9):
+                            conf_center=0.85, conf_temp=0.04):
     """R1: 检索式底物谱先验——对每个激酶 k，按 ESM 余弦相似度检索 top_m 个
     **训练激酶**，softmax(sim/tau) 加权累加它们的训练底物指示向量，得到 k 的
     近邻底物谱 profile[k, s]。谱经 log1p(profile*scale) 压缩量级后作为非参数
     先验注入解码器（retrieval_gate 软开关控制信任度）。
 
-    PPI 邻居扩展：物理互作激酶（复合体/级联成员）共享底物空间，是独立于序列
-    相似度的信号——PPI 邻居（仅训练激酶侧）以固定相似度 ppi_sim 注入检索池，
-    与 ESM 近邻统一竞争 top_m 席位（原 ESM 相似度更高则保留原值）。
-    ppi_sim=0 或 ppi_edge_index=None 时关闭，行为回退纯 ESM 检索。
-
     R1.1 置信度调制：谱再逐激酶乘 conf_k = sigmoid((top1_sim_k - conf_center)/conf_temp)
     后注入——与最近训练激酶序列相似度高的激酶（近亲明确，如 P38D/AURC）完全信任谱；
     相似度低于 conf_center 的孤立/非典型激酶（ESM 近亲的底物谱是错误先验，
     如 TAF1/RON——R1 轮实测 AUC 被压到 0.18 出现反排序）自动衰减到近 0。
-    conf 烘焙进谱矩阵（模型/评估代码零改动）；conf_center=-inf 时 conf≡1 回退 R1。
+    conf 烘焙进谱矩阵；conf_center=-inf 时 conf≡1 回退无置信度调制的 R1。
 
     与 kNN 相似边（P2-B1，传"表示"）互补：检索谱直接传"边本身"，无学习自由度、
     无过拟合面，冷启动激酶可无损继承近亲的底物特异性。
@@ -376,28 +463,8 @@ def build_retrieval_profile(esm, train_kinase_mask, train_edge_index, num_site,
     sim = esm_n @ esm_n.t()                       # [K, K]
     sim[:, ~train_kinase_mask] = -1.0             # 只检索训练激酶（冷启动激酶不作检索源）
     sim.fill_diagonal_(-1.0)                      # 不检索自己
-    # PPI 邻居扩展：把训练激酶侧的 PPI 邻居相似度抬到 ppi_sim，与 ESM 近邻统一竞争 top_m
-    ppi_mask = None
-    if ppi_edge_index is not None and ppi_sim and ppi_edge_index.numel() > 0:
-        import logging as _logging
-        src = ppi_edge_index[0].to(device)
-        dst = ppi_edge_index[1].to(device)
-        # 邻居侧必须是训练激酶（谱才非零）；排除自环（自谱对非训练激酶是纯稀释）
-        keep = train_kinase_mask[dst] & (src != dst)
-        src, dst = src[keep], dst[keep]
-        lifted = sim[src, dst] < ppi_sim         # 原相似度更高则不动（max 语义）
-        sim[src[lifted], dst[lifted]] = ppi_sim
-        ppi_mask = torch.zeros(K, K, dtype=torch.bool, device=device)
-        ppi_mask[src, dst] = True
     topv, topi = sim.topk(m, dim=-1)              # [K, m]
     w = torch.softmax(topv / tau, dim=-1)         # [K, m]
-    if ppi_mask is not None:
-        # 诊断：PPI 注入实际改变检索结果的幅度（进了多少 top_m 席位）
-        in_top = ppi_mask[torch.arange(K, device=device).unsqueeze(1), topi]   # [K, m]
-        _logging.info(
-            f"R1-PPI: 训练侧 PPI 邻居 {int(ppi_mask.sum())} 条，其中 "
-            f"{int(in_top.sum())} 席进入 top{m}（覆盖 {int(in_top.any(dim=1).sum())} 个激酶的检索池）"
-        )
 
     # 训练底物指示矩阵 A[k, s] = 1 表示训练边 (k→s)
     A = torch.zeros(K, num_site, device=device)
@@ -562,39 +629,6 @@ def build_fixed_eval_pairs(edge_index, num_neg, num_kinase, num_site,
     return pos_k, pos_s, neg_k, neg_s
 
 # ==================== 训练和评估函数（支持掩码）====================
-def full_candidate_listwise_loss(model, kinase_emb, site_emb, fam_probs,
-                                 train_edge_index, num_site, g=8, temp=0.5):
-    """B: 每步随机抽 g 个训练激酶，在每个激酶的**全部位点候选池**上做多正 listwise softmax：
-        L_k = -log( Σ_{j∈正底物} exp(s_j/τ) / Σ_{j∈全部位点} exp(s_j/τ) )
-    分母覆盖全部位点（含正例），softmax 结构天然把最强梯度给到模型当前最误信的
-    位点——即隐式 hard negative mining，直接对齐全候选排序评估口径
-    （Recall@K / 正例中位秩），与随机 1:5 负采样的逐边 BCE/L4 批内交叉互补。
-    仅用训练边构造正标签，无协议泄漏。"""
-    device = train_edge_index.device
-    train_k = torch.unique(train_edge_index[0])
-    g = min(g, train_k.size(0))
-    pick = torch.unique(train_k[torch.randint(0, train_k.size(0), (g,), device=device)])
-    g = pick.size(0)
-    if g == 0:
-        return torch.tensor(0.0, device=device)
-    # 全候选打分 [g, S]：一次性向量化（B=g*S 对），显存随 g 线性，OOM 时调小 LIST_KINASES
-    k_idx = pick.repeat_interleave(num_site)
-    s_idx = torch.arange(num_site, device=device).repeat(g)
-    scores = model.interaction_logits(
-        kinase_emb, site_emb, k_idx, s_idx, fam_probs=fam_probs
-    ).view(g, num_site) / temp
-    # 正标签 mask：被选中激酶的训练真边
-    in_pick = torch.isin(train_edge_index[0], pick)
-    pe, ps = train_edge_index[0][in_pick], train_edge_index[1][in_pick]
-    num_kinase = kinase_emb.size(0)
-    lookup = torch.full((num_kinase,), -1, dtype=torch.long, device=device)
-    lookup[pick] = torch.arange(g, device=device)
-    pos_mask = torch.zeros(g, num_site, dtype=torch.bool, device=device)
-    pos_mask[lookup[pe], ps] = True
-    pos_logsum = torch.logsumexp(scores.masked_fill(~pos_mask, float('-inf')), dim=1)
-    return (torch.logsumexp(scores, dim=1) - pos_logsum).mean()
-
-
 def train_epoch(model, data, kinase_labels, train_kinase_mask, train_edge_index,
                 optimizer, criterion_class, criterion_link, kinase_sites, site_kinases,
                 hard_ctx=None, edge_weights=None):
@@ -700,15 +734,6 @@ def train_epoch(model, data, kinase_labels, train_kinase_mask, train_edge_index,
             + F.cross_entropy(pair_logits.t() / NCE_TEMP, tgt)
         )
 
-    # B: 全候选 listwise 排序损失——每个激酶在全部位点池上的多正 softmax，
-    # 对齐全候选评估口径（Recall@K/中位秩），隐式 hard negative mining
-    loss_list = torch.tensor(0.0, device=pos_logits.device)
-    if LAMBDA_LIST > 0:
-        loss_list = full_candidate_listwise_loss(
-            model, kinase_emb, site_emb, fam_probs,
-            train_edge_index, num_site, g=LIST_KINASES, temp=LIST_TEMP
-        )
-
     # P2-B2: 大组辅助分类损失（~12 大组 vs 130 细家族，每大组样本多得多，统计更稳）
     loss_group = torch.tensor(0.0, device=pos_logits.device)
     if hard_ctx is not None and 'group_labels' in hard_ctx:
@@ -718,8 +743,7 @@ def train_epoch(model, data, kinase_labels, train_kinase_mask, train_edge_index,
             loss_group = criterion_class(g_logits[gmask], hard_ctx['group_labels'][gmask])
 
     loss = (LAMBDA_FAMILY * loss_family + LAMBDA_LINK * loss_link
-            + LAMBDA_RANK * loss_rank + LAMBDA_NCE * loss_nce
-            + LAMBDA_LIST * loss_list + LAMBDA_GROUP * loss_group)
+            + LAMBDA_RANK * loss_rank + LAMBDA_NCE * loss_nce + LAMBDA_GROUP * loss_group)
     loss.backward()
     clip_grad_norm_(model.parameters(), max_norm=1.0)
     optimizer.step()
@@ -730,7 +754,6 @@ def train_epoch(model, data, kinase_labels, train_kinase_mask, train_edge_index,
         'link':   LAMBDA_LINK * loss_link.detach().item(),
         'rank':   LAMBDA_RANK * loss_rank.detach().item(),
         'nce':    LAMBDA_NCE * loss_nce.detach().item(),
-        'list':   LAMBDA_LIST * loss_list.detach().item(),
         'group':  LAMBDA_GROUP * loss_group.detach().item(),
     }
 
@@ -870,8 +893,285 @@ def select_best_f1_threshold(labels, preds):
     i = int(np.argmax(f1[:-1]))          # f1 末位无对应阈值，排除
     return float(thr[i]), float(f1[i])
     
+# ==================== A1 全候选排序评估 ====================
+def _score_kinase_all_sites(model, kinase_emb, site_emb, k_id, num_site,
+                            fam_probs=None, site_chunk=FULL_RANK_SITE_CHUNK):
+    """单个激酶在全部位点上的打分（logit）。logit 与概率严格单调等价，排序指标不变。"""
+    device = kinase_emb.device
+    out = torch.empty(num_site, dtype=torch.float32, device=device)
+    for start in range(0, num_site, site_chunk):
+        end = min(start + site_chunk, num_site)
+        s_idx = torch.arange(start, end, dtype=torch.long, device=device)
+        k_idx = torch.full((end - start,), int(k_id), dtype=torch.long, device=device)
+        out[start:end] = model.interaction_logits(
+            kinase_emb, site_emb, k_idx, s_idx, fam_probs=fam_probs
+        )
+    return out
+
+
+def _npos_bin(n):
+    """按已知底物数分层：区分"底物丰富"与"底物稀疏"激酶的可发现性差异。"""
+    n = int(n)
+    if n <= 5:
+        return '1-5'
+    if n <= 20:
+        return '6-20'
+    if n <= 50:
+        return '21-50'
+    return '>50'
+
+
+def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
+                                    ks=FULL_RANK_KS, hit_ks=FULL_RANK_HIT_KS,
+                                    kinase_labels=None, family_names=None,
+                                    kinase_names=None, max_kinases=0,
+                                    site_chunk=FULL_RANK_SITE_CHUNK,
+                                    split_name='test', save_csv=False,
+                                    out_dir=FULL_RANK_OUT_DIR, date_tag=None,
+                                    verbose=True, mask_sites=None):
+    """
+    A1 全候选排序评估：把每个激酶放到**全部位点**上排序。
+    给出随机 1:5 负采样看不到的三类信息：
+      1. 候选空间可发现性：Recall@K / Precision@K / Hits@K / MRR / 正例中位秩；
+      2. 逐激酶 full AP（未标注位点按负例，保守口径），并区分宏平均与按正边数加权；
+      3. 按已知底物数与家族分层的失败结构。
+    说明：本口径把"未标注位点"当作负例，绝对值偏低，只用于相对比较和分层诊断，
+        不能与随机负采样 PR-AUC 直接对比；正式主指标仍以 val 选择、test 报告为准。
+    返回：标量汇总指标 dict（逐激酶明细见 CSV）。
+    """
+    model.eval()
+    ks = tuple(sorted({int(k) for k in ks if int(k) > 0})) or (50,)
+    hit_ks = tuple(sorted({int(k) for k in hit_ks if int(k) > 0}))
+    tag = date_tag or date_str
+
+    with torch.no_grad():
+        emb = model(embed_data)
+        kinase_emb, site_emb = emb['kinase'], emb['site']
+        num_site = min(int(num_site), int(site_emb.size(0)))
+        # 家族概率只算一次，避免每个位点分块重复前向
+        fam_probs = torch.softmax(model.predict_family(kinase_emb), dim=-1)
+
+        ek = edge_index[0].detach().cpu().numpy()
+        es = edge_index[1].detach().cpu().numpy()
+        pos_by_k = defaultdict(set)
+        for kv, sv in zip(ek, es):
+            if sv < num_site:
+                pos_by_k[int(kv)].add(int(sv))
+
+        items = sorted(pos_by_k.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+        n_kin_total = len(items)
+        if max_kinases and int(max_kinases) > 0:
+            items = items[:int(max_kinases)]
+
+        rows = []
+        pooled_scores, pooled_labels, pooled_ranks = [], [], []
+        for k_id, site_set in tqdm(items, desc=f'全候选排序[{split_name}]', leave=False):
+            raw_scores = _score_kinase_all_sites(
+                model, kinase_emb, site_emb, k_id, num_site,
+                fam_probs=fam_probs, site_chunk=site_chunk
+            )
+            # 该激酶所属家族的家族层面注释位点移出候选（分数置 -inf，排到最后）；自身的特异正例不屏蔽
+            n_masked = mask_family_sites(
+                raw_scores, list(site_set), masked_sites(mask_sites, k_id))
+            scores = raw_scores.cpu().numpy()
+            # -inf 只用于把屏蔽位点排到末尾；AP 的候选集必须真正排除这些位点，
+            # 不能把 inf 交给 sklearn，也不能把它们当作普通负例计入 AP。
+            ap_candidates = ~np.isneginf(scores)
+            # 一次性排出全部位点名次（1 为最高分）；并列按稳定排序处理
+            order = np.argsort(-scores, kind='stable')
+            rank = np.empty(num_site, dtype=np.int64)
+            rank[order] = np.arange(1, num_site + 1)
+
+            pos = np.fromiter(site_set, dtype=np.int64, count=len(site_set))
+            pos_ranks = rank[pos]
+            n_pos = int(pos.size)
+
+            label_vec = np.zeros(num_site, dtype=np.int8)
+            label_vec[pos] = 1
+            ap = float(average_precision_score(label_vec[ap_candidates], scores[ap_candidates]))
+
+            fam_id = -1
+            if kinase_labels is not None:
+                fam_id = int(kinase_labels[k_id].item()) if torch.is_tensor(kinase_labels) \
+                    else int(kinase_labels[k_id])
+            fam_name = (family_names[fam_id] if (family_names is not None and fam_id >= 0)
+                        else 'UNLABELED')
+            k_name = (str(kinase_names[k_id]) if kinase_names is not None else str(k_id))
+
+            row = {
+                'kinase_id': int(k_id), 'kinase': k_name, 'family': fam_name,
+                'family_id': fam_id, 'n_pos': n_pos, 'n_site': num_site - n_masked,
+                'full_ap': ap,
+                'mrr': float(np.mean(1.0 / pos_ranks)),
+                'median_rank': float(np.median(pos_ranks)),
+                'mean_rank': float(np.mean(pos_ranks)),
+                'best_rank': int(pos_ranks.min()),
+            }
+            for K in ks:
+                hit_cnt = int((pos_ranks <= K).sum())
+                row[f'recall@{K}'] = hit_cnt / n_pos
+                row[f'precision@{K}'] = hit_cnt / K
+            for K in hit_ks:
+                row[f'hit@{K}'] = float(bool((pos_ranks <= K).any()))
+            rows.append(row)
+
+            pooled_scores.append(scores[ap_candidates].astype(np.float32, copy=False))
+            pooled_labels.append(label_vec[ap_candidates])
+            pooled_ranks.append(pos_ranks)
+
+        del fam_probs
+
+    if not rows:
+        logging.warning(f"[全候选/{split_name}] 该 split 无正边，跳过")
+        return {}
+
+    df = pd.DataFrame(rows)
+    n_pos_total = int(df['n_pos'].sum())
+    w = df['n_pos'].to_numpy(dtype=np.float64)
+    w_sum = float(w.sum())
+
+    def _macro(col):
+        return float(df[col].mean())
+
+    def _wmean(col):
+        return float((df[col].to_numpy(dtype=np.float64) * w).sum() / w_sum)
+
+    pooled_ap = float(average_precision_score(
+        np.concatenate(pooled_labels), np.concatenate(pooled_scores)
+    ))
+    # 正例层面的池化统计（每条真边等权）：比"逐激酶中位秩再加权平均"更易解释
+    all_pos_ranks = np.concatenate(pooled_ranks).astype(np.float64)
+    pooled_median_rank = float(np.median(all_pos_ranks))
+    pooled_mrr = float(np.mean(1.0 / all_pos_ranks))
+    del pooled_labels, pooled_scores, pooled_ranks, all_pos_ranks
+
+    fr = {
+        'n_kinases': int(len(df)), 'n_kinases_total': int(n_kin_total),
+        'n_pos': n_pos_total, 'n_site': int(num_site),
+        'macro_ap': _macro('full_ap'), 'weighted_ap': _wmean('full_ap'),
+        'pooled_ap': pooled_ap,
+        'macro_mrr': _macro('mrr'), 'weighted_mrr': _wmean('mrr'),
+        'pooled_mrr': pooled_mrr,
+        'pooled_median_rank': pooled_median_rank,
+    }
+    for K in ks:
+        fr[f'macro_recall@{K}'] = _macro(f'recall@{K}')
+        fr[f'weighted_recall@{K}'] = _wmean(f'recall@{K}')
+    for K in hit_ks:
+        fr[f'hit@{K}_rate'] = _macro(f'hit@{K}')
+
+    if verbose:
+        ks_str = ' / '.join(
+            f"@{K} {fr[f'weighted_recall@{K}']:.3f}(宏 {fr[f'macro_recall@{K}']:.3f})"
+            for K in ks
+        )
+        hit_str = ' / '.join(f"@{K} {fr[f'hit@{K}_rate']:.3f}" for K in hit_ks)
+        logging.info(
+            f"[全候选/{split_name}] 激酶 {fr['n_kinases']}/{fr['n_kinases_total']} | "
+            f"正边 {n_pos_total} | 候选位点 {num_site}"
+        )
+        logging.info(
+            f"[全候选/{split_name}] AP: 宏平均 {fr['macro_ap']:.4f} | "
+            f"按正边加权 {fr['weighted_ap']:.4f} | 池化 {fr['pooled_ap']:.4f}"
+        )
+        logging.info(
+            f"[全候选/{split_name}] Recall(加权/宏) {ks_str} | "
+            f"MRR 池化 {fr['pooled_mrr']:.4f}/加权 {fr['weighted_mrr']:.4f}/宏 {fr['macro_mrr']:.4f} | "
+            f"正例池化中位秩 {fr['pooled_median_rank']:.0f}"
+        )
+        logging.info(f"[全候选/{split_name}] Hits@K（激酶命中率）{hit_str}")
+
+        # 分层：已知底物数
+        for b in ('1-5', '6-20', '21-50', '>50'):
+            sub = df[df['n_pos'].map(_npos_bin) == b]
+            if sub.empty:
+                continue
+            sw = sub['n_pos'].to_numpy(dtype=np.float64)
+            k50 = 'recall@50' if 'recall@50' in df.columns else f"recall@{ks[-1]}"
+            logging.info(
+                f"[全候选/{split_name}] 分层 n_pos={b}: 激酶 {len(sub)}, 正边 {int(sw.sum())}, "
+                f"AP 宏 {sub['full_ap'].mean():.4f}/加权 "
+                f"{(sub['full_ap'].to_numpy() * sw).sum() / max(sw.sum(), 1e-9):.4f}, "
+                f"Recall@50 加权 {(sub[k50].to_numpy() * sw).sum() / max(sw.sum(), 1e-9):.4f}"
+            )
+
+        # 分层：家族（只报 n_kinases>=1 且按加权 AP 升序的前后各 3 个）
+        fam_rows = {}
+        for fam_name, sub in df.groupby('family'):
+            sw = sub['n_pos'].to_numpy(dtype=np.float64)
+            fam_rows[fam_name] = {
+                'n_kinases': int(len(sub)), 'n_pos': int(sw.sum()),
+                'ap_weighted': float((sub['full_ap'].to_numpy() * sw).sum() / max(sw.sum(), 1e-9)),
+                'ap_macro': float(sub['full_ap'].mean()),
+                'recall@50_weighted': float((sub['recall@50'].to_numpy() * sw).sum() / max(sw.sum(), 1e-9))
+                if 'recall@50' in df.columns else float('nan'),
+                'mrr_weighted': float((sub['mrr'].to_numpy() * sw).sum() / max(sw.sum(), 1e-9)),
+            }
+        fam_df = pd.DataFrame(fam_rows).T.astype(float).sort_values('ap_weighted')
+        worst = fam_df.head(3)
+        logging.info(
+            f"[全候选/{split_name}] 家族拖累 Top3（按加权 AP）: " + ", ".join(
+                f"{name}={r['ap_weighted']:.3f}(n_pos={int(r['n_pos'])})"
+                for name, r in worst.iterrows()
+            )
+        )
+
+        if save_csv:
+            os.makedirs(out_dir, exist_ok=True)
+            p_kin = os.path.join(out_dir, f"{split_name}_per_kinase_{tag}.csv")
+            df.sort_values('full_ap').to_csv(p_kin, index=False, encoding='utf-8-sig')
+            p_fam = os.path.join(out_dir, f"{split_name}_family_{tag}.csv")
+            fam_df.to_csv(p_fam, encoding='utf-8-sig')
+            logging.info(f"[全候选/{split_name}] 明细已保存: {p_kin} | {p_fam}")
+
+    return fr
+
+
+def _format_full_rank_short(fr, split_name='val'):
+    """训练期紧凑日志：只报最能反映"真实可发现性"的几个量。"""
+    if not fr:
+        return '不适用'
+    parts = [f"AP宏 {fr['macro_ap']:.4f}", f"AP加权 {fr['weighted_ap']:.4f}"]
+    for K in (50, 20, 10):
+        key = f'weighted_recall@{K}'
+        if key in fr:
+            parts.append(f"R@{K} {fr[key]:.3f}")
+            break
+    for K in (10, 20, 1):
+        key = f'hit@{K}_rate'
+        if key in fr:
+            parts.append(f"Hits@{K} {fr[key]:.3f}")
+            break
+    parts.append(f"MRR {fr['weighted_mrr']:.3f}")
+    return ' | '.join(parts)
+
+
+def validate_model_select_metric():
+    """启动即校验选模指标：写错时直接报错，而不是训练到第一次评估才失败、
+    或因 select_is_fr=False 静默回退成按 1:5 PR-AUC 选模。"""
+    if MODEL_SELECT_METRIC != 'pr_auc' and MODEL_SELECT_METRIC not in FR_SELECT_KEYS:
+        raise ValueError(
+            f"MODEL_SELECT_METRIC={MODEL_SELECT_METRIC!r} 无效，可选: 'pr_auc' 或 "
+            f"{sorted(FR_SELECT_KEYS)}（hit@K 的 K 须在 FULL_RANK_HIT_KS 内）"
+        )
+
+
+def model_select_label():
+    """选模指标在日志中的显示名（保存/收尾日志共用）。"""
+    if MODEL_SELECT_METRIC == 'pr_auc':
+        return '1:5 PR-AUC'
+    if MODEL_SELECT_METRIC == 'full_rank_ap':
+        return '全候选 Macro-AP'
+    return f"全候选 Hits@{MODEL_SELECT_METRIC.split('@')[1]}"
+
+
 # ==================== 主程序 ====================
 def main():
+    validate_model_select_metric()
+    attach_file_logging('train_trans')
+    logging.info("实验：无 Transformer + 原始静态 ESM 检索谱；DEGREE_ALPHA=0.5，保留 ESM similar_to 图边"
+                 f"；选模指标={MODEL_SELECT_METRIC}")
+    logging.info(f"独立 checkpoint: {CKPT_PATH}")
     # 1. 加载图数据
     logging.info("加载异构图...")
     data = torch.load(GRAPH_PATH, map_location=DEVICE, weights_only=False)
@@ -883,7 +1183,8 @@ def main():
     
     # 2. 加载激酶家族标签
     kinase_labels, num_families, family_names = load_kinase_family_labels(
-        kinase_names, KINASE_FAMILY_FILE, return_names=True)
+        kinase_names, KINASE_FAMILY_FILE, return_names=True
+    )
     kinase_labels = kinase_labels.to(DEVICE)
     
     # 3. 获取模型输入维度
@@ -938,51 +1239,47 @@ def main():
 
     # P2-B1: ESM-kNN 相似激酶边（仅用序列特征，无标注泄漏），必须在 clone 前加到 data：
     # 冷启动激酶经此从序列相似的训练激酶继承底物特异性
-    # 与链接预测训练边严格对齐：val/test 激酶只能从训练激酶检索相似边
-    link_train_kmask = torch.zeros(num_kinase, dtype=torch.bool, device=full_edge_index.device)
-    link_train_kmask[train_edge_index[0]] = True
-    num_sim_edges = add_esm_knn_edges(
-        data, ESM_KNN_K, ESM_SIM_MIN, train_kinase_mask=link_train_kmask
-    )
+    num_sim_edges = add_esm_knn_edges(data, ESM_KNN_K, ESM_SIM_MIN)
     # P2-B2: 家族→大组层级（KMeans 聚类家族 ESM 质心，适配任意家族命名体系）
     group_labels, family_group_map = build_family_groups(data, kinase_labels, num_families, NUM_KINASE_GROUPS, RANDOM_SEED)
     group_labels = group_labels.to(DEVICE)
     logging.info(f"P2-B2: {num_families} 个家族聚为 {int(family_group_map.size(1))} 个大组")
 
-    # R1: 检索式底物谱先验——每个激酶按 ESM 相似度检索 top-m 训练激酶，
-    # softmax 加权累加其训练底物谱（只用训练激酶/训练边，零标注泄漏）。
-    # 检索源 = 有特定激酶训练边的激酶（split['train_specific'] 的行），而非分类掩码——
-    # 分类划分与边划分相互独立，谱的支撑面必须与训练边严格对齐。
-    # 家族节点不作检索源：它的底物都是家族层面位点，对成员既不计正也不计负
-    retrieval_kmask = torch.zeros(num_kinase, dtype=torch.bool, device=train_edge_index.device)
-    retrieval_kmask[split['train_specific'][0]] = True
-    retrieval_log, retrieval_raw, retrieval_conf = build_retrieval_profile(
-        data['kinase'].esm_x, retrieval_kmask, train_edge_index, num_site,
-        top_m=RETRIEVAL_TOP_M, tau=RETRIEVAL_TAU, scale=RETRIEVAL_SCALE,
-        conf_center=RETRIEVAL_CONF_CENTER, conf_temp=RETRIEVAL_CONF_TEMP,
-        ppi_edge_index=data['kinase', 'ppis', 'kinase'].edge_index,
-        ppi_sim=PPI_RETRIEVAL_SIM,
-    )
-    covered = (retrieval_raw.max(dim=1).values > 0).float().mean().item()
-    low_conf = (retrieval_conf < 0.25).float().mean().item()
-    logging.info(
-        f"R1: 检索谱先验 top{RETRIEVAL_TOP_M}/tau={RETRIEVAL_TAU} 构建完成，"
-        f"有非零谱的激酶占比 {covered:.1%}（其余激酶无近邻训练底物可继承，退化为纯学习分支）"
-    )
-    logging.info(
-        f"R1.1: 置信度调制 center={RETRIEVAL_CONF_CENTER}/temp={RETRIEVAL_CONF_TEMP}，"
-        f"conf 中位数 {retrieval_conf.median():.3f}，低置信(<0.25)激酶 {low_conf:.1%}"
-        f"（谱先验自动关闭，防错误先验）"
-    )
-    # 诊断：A 类（预期低 conf）与 C 类（预期高 conf）抽查——验证调制方向
-    _kname_list = list(kinase_names)
-    # 图节点是规范名：抽查名单里的旧名经别名表换成规范名（RON->MST1R、P38D->MAPK13…）
-    _namer = KinaseNamer.load()
-    _diag = [n for n in dict.fromkeys(_namer.canonical(x) for x in
-             ('TAF1', 'RON', 'PKM', 'CHAK2', 'LKB1', 'VRK1', 'AURC', 'P38D', 'EGFR', 'TTK'))
-             if n in _kname_list]
-    logging.info("R1.1 conf 诊断: " + ", ".join(
-        f"{n}={retrieval_conf[_kname_list.index(n)]:.3f}" for n in _diag))
+    # R1: 检索式底物谱先验。检索源只取有特定激酶训练边的激酶（split['train_specific']）：
+    # 家族节点的底物都是家族层面位点，对成员既不计正也不计负，作检索源只会分走近亲激酶的权重。
+    # similar_to 图边不受此限（家族节点的表示只由训练边计算），也不受此开关影响。
+    retrieval_log = None
+    retrieval_raw = None
+    if USE_RETRIEVAL_PROFILE:
+        retrieval_kmask = torch.zeros(num_kinase, dtype=torch.bool, device=train_edge_index.device)
+        retrieval_kmask[split['train_specific'][0]] = True
+        retrieval_log, retrieval_raw, retrieval_conf = build_retrieval_profile(
+            data['kinase'].esm_x, retrieval_kmask, train_edge_index, num_site,
+            top_m=RETRIEVAL_TOP_M, tau=RETRIEVAL_TAU, scale=RETRIEVAL_SCALE,
+            conf_center=RETRIEVAL_CONF_CENTER, conf_temp=RETRIEVAL_CONF_TEMP,
+        )
+        covered = (retrieval_raw.max(dim=1).values > 0).float().mean().item()
+        low_conf = (retrieval_conf < 0.25).float().mean().item()
+        logging.info(
+            f"R1: 检索谱先验 top{RETRIEVAL_TOP_M}/tau={RETRIEVAL_TAU} 构建完成，"
+            f"有非零谱的激酶占比 {covered:.1%}（其余激酶无近邻训练底物可继承，退化为纯学习分支）"
+        )
+        logging.info(
+            f"R1.1: 置信度调制 center={RETRIEVAL_CONF_CENTER}/temp={RETRIEVAL_CONF_TEMP}，"
+            f"conf 中位数 {retrieval_conf.median():.3f}，低置信(<0.25)激酶 {low_conf:.1%}"
+            f"（谱先验自动关闭，防错误先验）"
+        )
+        # 诊断：A 类（预期低 conf）与 C 类（预期高 conf）抽查——验证调制方向
+        _kname_list = list(kinase_names)
+        # 图节点是规范名：抽查名单里的旧名经别名表换成规范名（RON->MST1R、P38D->MAPK13…）
+        _namer = KinaseNamer.load()
+        _diag = [n for n in dict.fromkeys(_namer.canonical(x) for x in
+                 ('TAF1', 'RON', 'PKM', 'CHAK2', 'LKB1', 'VRK1', 'AURC', 'P38D', 'EGFR', 'TTK'))
+                 if n in _kname_list]
+        logging.info("R1.1 conf 诊断: " + ", ".join(
+            f"{n}={retrieval_conf[_kname_list.index(n)]:.3f}" for n in _diag))
+    else:
+        logging.info("R1 消融：不构建、不注入检索底物谱，也不进行谱驱动的负样本反污染")
 
     train_data = data.clone()
     # 训练图快照：正向 / 反向边与 edge_level 一同换成训练边的（见 data_prep/edge_levels.py）
@@ -1006,28 +1303,33 @@ def main():
         n2v_dim=n2v_dim,
         site_dim=site_dim,
         num_families=num_families,
-        hidden_dim=256,
+        hidden_dim=512,
         num_heads=4,
         num_hgt_layers=2,
-        num_transformer_layers=2,
-        dropout=0.2,
+        num_transformer_layers=1,
+        dropout=0.25,
         motif_len=motif_len,
         num_groups=int(family_group_map.size(1)),
         family_group_map=family_group_map,
     ).to(DEVICE)
-    # R1: 非参数谱矩阵注入（普通张量属性，不进 state_dict；eval_checkpoint 需同样注入才能复现协议）
-    model.retrieval_profile = retrieval_log.to(DEVICE)
-    
+    # R1: 非参数静态谱矩阵注入（普通张量属性，不进 state_dict；
+    # eval_checkpoint 需同样注入才能复现协议）。
+    model.retrieval_profile = retrieval_log.to(DEVICE) if retrieval_log is not None else None
+
     # 6. 损失函数与优化器
     criterion_class = nn.CrossEntropyLoss(ignore_index=-1)
     criterion_link = nn.BCEWithLogitsLoss()   # 配合 interaction_logits，数值上比 BCELoss(sigmoid) 更稳定
-    optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=1e-5)
+    optimizer, _ = build_optimizer(model, LEARNING_RATE, GATE_LR, 1e-5)
+    # min_lr 按参数组顺序给出：门控组保留下限，避免 LR 衰减后退回"走不动"
     scheduler = optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode='max', factor=LR_FACTOR, patience=LR_PATIENCE, min_lr=LR_MIN
+        optimizer, mode='max', factor=LR_FACTOR, patience=LR_PATIENCE,
+        min_lr=[GATE_LR_MIN, LR_MIN]
     )
     
     # 7. 训练循环
-    best_val_auc = 0.0
+    best_val_select = -1.0  # 选模指标当前最优值（口径由 MODEL_SELECT_METRIC 决定）；
+                            # 初值取 -1 而非 0：Hits@K 这类离散指标早期可能恰为 0.0，
+                            # 仍应存下首个 checkpoint，否则早停后会无模型可加载
     patience_counter = 0
     
     # 准备掩码字典和边字典供评估使用
@@ -1055,38 +1357,6 @@ def main():
     _ek = train_edge_index[0].cpu().numpy()
     train_deg = np.bincount(_ek, minlength=num_kinase).astype(np.float64)
     _w = 1.0 / np.maximum(train_deg[_ek], 1.0) ** DEGREE_ALPHA
-    # 分层冷启动采样：再乘家族稀有度分层倍数——独苗/稀有家族的训练边过采样，
-    # 让其家族级模式（原型/检索谱）获得足够梯度，同家族 holdout 激酶才有东西可继承
-    if STRATIFIED_COLD_START:
-        train_k_set = np.unique(_ek)
-        # 家族在"链接训练激酶"中的有效成员数（val/test 同家族成员不算继承来源）
-        fam_train_count = np.zeros(int(num_families), dtype=np.int64)
-        for _k in train_k_set:
-            _lab = int(kinase_family_np[_k])
-            if _lab != -1:
-                fam_train_count[_lab] += 1
-        tier_w = np.ones(num_kinase, dtype=np.float64)
-        tier_tag = np.full(num_kinase, -1, dtype=np.int8)
-        for _k in train_k_set:
-            _lab = int(kinase_family_np[_k])
-            if _lab == -1:
-                tier_w[_k] = ORPHAN_WEIGHT
-            else:
-                _n = fam_train_count[_lab]
-                _tier = 0 if _n <= FAMILY_RARITY_TIERS[0] else \
-                        1 if _n <= FAMILY_RARITY_TIERS[1] else \
-                        2 if _n <= FAMILY_RARITY_TIERS[2] else 3
-                tier_w[_k] = FAMILY_RARITY_WEIGHTS[_tier]
-                tier_tag[_k] = _tier
-        # 分层统计：每档的激酶数与训练边占比（诊断强化是否真的给了小众家族）
-        _stat = []
-        for _tier, _mult in enumerate(FAMILY_RARITY_WEIGHTS):
-            _mask = tier_tag[_ek] == _tier
-            _stat.append(f"档{_tier + 1}(x{_mult:g}) {int(_mask.sum())} 边 {_mask.mean() * 100:.1f}%")
-        _orph = np.isin(_ek, np.where(tier_tag == -1)[0])
-        _stat.append(f"无标签(x{ORPHAN_WEIGHT:g}) {int(_orph.sum())} 边 {_orph.mean() * 100:.1f}%")
-        logging.info("分层冷启动采样: " + " | ".join(_stat))
-        _w = _w * tier_w[_ek]
     train_edge_weights = _w / _w.sum()
     hard_ctx = {
         'kinase_family': kinase_family_np,
@@ -1094,11 +1364,12 @@ def main():
         'site_protein': site_protein,
         'protein_sites': dict(protein_sites),
         'true_edge_keys': true_edge_keys,
-        'retrieval_raw': retrieval_raw,            # R1: 原始谱，负样本反污染用
         'true_edge_keys_t': torch.as_tensor(true_edge_keys, dtype=torch.long, device=DEVICE),
         'group_labels': group_labels,
         'family_group_map': family_group_map.to(DEVICE),
     }
+    if USE_RETRIEVAL_PROFILE:
+        hard_ctx['retrieval_raw'] = retrieval_raw  # 仅启用检索谱时进行谱驱动负样本反污染
     logging.info(
         f"P1 难负上下文: 有家族标签激酶 {sum(len(v) for v in family_kinases.values())}, "
         f"蛋白 {len(protein_sites)} 个（多位点蛋白 {sum(1 for v in protein_sites.values() if len(v) > 1)} 个）"
@@ -1128,11 +1399,11 @@ def main():
                 comp[k] = comp.get(k, 0.0) + v / STEPS_PER_EPOCH
         loss = sum(comp.values())
         comp_str = (f"fam {comp['family']:.3f} | link {comp['link']:.3f} | "
-                    f"rank {comp['rank']:.3f} | nce {comp['nce']:.3f} | "
-                    f"list {comp.get('list', 0.0):.3f} | grp {comp['group']:.3f}")
+                    f"rank {comp['rank']:.3f} | nce {comp['nce']:.3f} | grp {comp['group']:.3f}")
         
-        # 每 5 个 epoch 评估一次（嵌入由仅含训练边的 train_data 计算，避免评估边泄漏）
-        if epoch % 5 == 0:
+        # 每 EVAL_EVERY 个 epoch 评估并输出一次；其余 epoch 不打印，避免刷屏
+        # （嵌入由仅含训练边的 train_data 计算，避免评估边泄漏）
+        if epoch % EVAL_EVERY == 0:
             results = evaluate(
                 model, train_data, kinase_labels, mask_dict, edge_dict,
                 kinase_sites, site_kinases, num_neg_eval=5, neg_strategy=NEG_STRATEGY,
@@ -1141,30 +1412,45 @@ def main():
             )
             val_auc = results['val_auc']
             val_pr_auc = results['val_pr_auc']
+            calib = calib_snapshot(model)
             logging.info(
                 f"Epoch {epoch:03d} | Loss: {loss:.4f} [{comp_str}] | "
                 f"Train Acc: {results['train_acc']:.4f}, Val Acc: {results['val_acc']:.4f}, Val G-Acc: {results.get('val_group_acc', 0.0):.4f} | "
                 f"Train AUC: {results['train_auc']:.4f}, Val AUC: {val_auc:.4f}, Val PR-AUC: {results['val_pr_auc']:.4f} | "
                 f"Val F1@0.5: {results['val_f1']:.4f} | "
                 f"Val F1*(thr={results['val_thr_cal']:.3f}): {results['val_f1_cal']:.4f}, "
-                f"Prec*: {results['val_precision_cal']:.4f}, Rec*: {results['val_recall_cal']:.4f}"
+                f"Prec*: {results['val_precision_cal']:.4f}, Rec*: {results['val_recall_cal']:.4f} | "
+                f"标定: {format_calib(model)}"
             )
 
-            # B: 全候选排序监控（真实应用口径）——低频率、只报紧凑行，详细报告留给训练结束
-            if FULL_RANK_EVERY > 0 and epoch % FULL_RANK_EVERY == 0:
+            # A1: 全候选排序（val）。选模指标取自全候选时每次评估都算（兼作早停信号）；
+            # 否则按 FULL_RANK_EVERY 降频，仅作监控
+            fr_val = None
+            select_is_fr = MODEL_SELECT_METRIC in FR_SELECT_KEYS
+            if select_is_fr or (FULL_RANK_EVAL and FULL_RANK_EVERY > 0 and epoch % FULL_RANK_EVERY == 0):
                 fr_val = evaluate_full_candidate_ranking(
                     model, train_data, val_edge_index, num_site,
                     kinase_labels=kinase_labels, family_names=family_names,
-                    kinase_names=kinase_names, split_name='val', verbose=False,
+                    kinase_names=kinase_names, max_kinases=FULL_RANK_MAX_KINASES,
+                    split_name='val', save_csv=False, verbose=False,
                     mask_sites=mask_sites,
                 )
-                logging.info(f"  [全候选/val] {format_full_rank_short(fr_val, 'val')}")
+                logging.info(f"  [全候选/val] {_format_full_rank_short(fr_val)}"
+                             + ("（选模指标）" if select_is_fr else ""))
 
-            if val_pr_auc > best_val_auc:
-                best_val_auc = val_pr_auc
+            # 模型选择 / 早停：按 MODEL_SELECT_METRIC 取值（全候选 val 指标或 1:5 PR-AUC）
+            if select_is_fr:
+                val_select = fr_val[FR_SELECT_KEYS[MODEL_SELECT_METRIC]] if fr_val else -1.0   # 空 split 视为不改善，不存 checkpoint
+            else:
+                val_select = val_pr_auc
+            if val_select > best_val_select:   # 严格大于：持平不覆盖、不重置早停计数
+                best_val_select = val_select
                 patience_counter = 0
                 save_checkpoint(model)
-                logging.info(f"  -> 保存最佳模型 (Val PR-AUC = {val_pr_auc:.4f}, Val F1* = {results['val_f1_cal']:.4f} @ thr {results['val_thr_cal']:.3f})")
+                logging.info(
+                    f"  -> 保存最佳模型 (Val {model_select_label()} = {val_select:.4f} | "
+                    f"Val PR-AUC = {val_pr_auc:.4f}, Val F1* = {results['val_f1_cal']:.4f} @ thr {results['val_thr_cal']:.3f})"
+                )
             else:
                 patience_counter += 1
                 if patience_counter >= EARLY_STOPPING_PATIENCE:
@@ -1172,7 +1458,7 @@ def main():
                     break
     
     # 加载最佳模型并在测试集上评估
-    logging.info(f"训练完成，最佳验证集 PR-AUC: {best_val_auc:.4f}")
+    logging.info(f"训练完成，最佳验证集（选模口径 {model_select_label()}）: {best_val_select:.4f}")
     model.load_state_dict(load_checkpoint())
     # 阈值校准：L4/难负样本压缩了 logit 量纲，0.5 不再对应判别边界（F1 会塌到 0）；
     # 在 val 固定样本上选最优 F1 阈值，测试集用同一阈值报告（阈值不接触测试数据）
@@ -1201,23 +1487,33 @@ def main():
         f"（阈值已接触测试数据，仅用于诊断阈值漂移，不作为正式指标）"
     )
 
-    # B: 全候选排序最终报告（真实应用口径：给定激酶在全部位点中排序）。
-    # 未标注位点按负例，绝对值保守，只用于相对比较与分层诊断，不与 1:5 负采样 PR-AUC 互比
-    logging.info("==== 全候选排序评估（未标注位点按负例，绝对值偏保守，用于相对比较）====")
-    fr_final = {}
-    for split_name, eidx in (('val', val_edge_index), ('test', test_edge_index)):
-        fr_final[split_name] = evaluate_full_candidate_ranking(
-            model, train_data, eidx, num_site,
+    # A1: 全候选排序（方向 A）——把激酶放到全部位点上排序，衡量真实候选空间的可发现性。
+    # 与上面的随机 1:5 指标并列报告：前者回答"能否在全体位点中排进前列"，
+    # 后者回答"能否区分少量随机负样本"，二者不可互相替代。
+    if FULL_RANK_EVAL:
+        if SPLIT_MODE != 'kinase':
+            logging.warning(
+                "全候选排序指标设计用于 SPLIT_MODE='kinase'（激酶全部边进同一子集）；"
+                "当前按边划分时，split 外的已知边会被当作负例，数值系统性偏低"
+            )
+        logging.info("==== 全候选排序评估（未标注位点按负例，绝对值偏保守，用于相对比较）====")
+        fr_val = evaluate_full_candidate_ranking(
+            model, train_data, val_edge_index, num_site,
             kinase_labels=kinase_labels, family_names=family_names,
-            kinase_names=kinase_names, split_name=split_name, verbose=True,
+            kinase_names=kinase_names, split_name='val',
             mask_sites=mask_sites,
         )
-    fr_t = fr_final.get('test') or {}
-    if fr_t:
+        fr_test = evaluate_full_candidate_ranking(
+            model, train_data, test_edge_index, num_site,
+            kinase_labels=kinase_labels, family_names=family_names,
+            kinase_names=kinase_names, split_name='test',
+            mask_sites=mask_sites,
+        )
         logging.info(
-            f"全候选汇总: test Macro-AP = {fr_t['macro_ap']:.4f}, 加权AP = {fr_t['weighted_ap']:.4f}, "
-            f"池化AP = {fr_t['pooled_ap']:.4f}, MRR = {fr_t['pooled_mrr']:.4f}, "
-            f"正例中位秩 = {fr_t['pooled_median_rank']:.0f}"
+            f"全候选汇总: test Macro-AP = {fr_test['macro_ap']:.4f}, "
+            f"加权AP = {fr_test['weighted_ap']:.4f}, 池化AP = {fr_test['pooled_ap']:.4f}, "
+            f"MRR = {fr_test['pooled_mrr']:.4f}, "
+            f"正例中位秩 = {fr_test['pooled_median_rank']:.0f}"
         )
 
     # 获取训练、验证、测试集的预测结果（嵌入统一由 train_data 计算）
@@ -1274,7 +1570,7 @@ def main():
 
     # 保存高分辨率矢量图
     plt.tight_layout()
-    plt.savefig(str(PROJECT_ROOT / 'figures/roc_curves.png'), dpi=500, bbox_inches='tight')  # 可选
+    plt.savefig(str(PROJECT_ROOT / 'figures/roc_curves_trans.png'), dpi=500, bbox_inches='tight')  # 可选
     plt.show()
 
 if __name__ == "__main__":
