@@ -111,6 +111,11 @@ RETRIEVAL_NEG_MAX = 0.15          # 负样本反污染阈值：raw 谱值超此�
 # （ESM 相似 ≠ 底物相似——孤立/非典型激酶的错误先验比无先验更糟，如 TAF1/RON）
 RETRIEVAL_CONF_CENTER = 0.85      # 置信度中心（top1 相似度等于此值时 conf=0.5）
 RETRIEVAL_CONF_TEMP = 0.04        # 置信度温度（越小开关越陡）
+# R1 消融：True 时 retrieval_gate 冻结在初值 0，检索谱不再参与打分。
+# 与 USE_RETRIEVAL_PROFILE=False 的区别：谱仍然构建，谱驱动的负样本反污染（RETRIEVAL_NEG_MAX）保留，
+# 所以这一项只衡量"谱先验加分"本身的作用，是单变量对照。
+# 注意不能靠把 retrieval_gate 从 CALIB_PARAM_NAMES 里拿掉来消融：那样它只是换到主干学习率组，仍然会被训练。
+ABLATE_RETRIEVAL_PRIOR = True
 # ---- A1 全候选排序评估（方向 A）----
 # 随机 1:5 负采样下的 PR-AUC 只反映"能否区分少量随机负样本"；
 # 全候选排序把每个激酶放到全部位点上排序，直接对应真实候选空间的可发现性。
@@ -148,7 +153,7 @@ LR_PATIENCE = 3
 LR_FACTOR = 0.5
 LR_MIN = 1e-6
 EPOCHS = 2000
-EARLY_STOPPING_PATIENCE = 20
+EARLY_STOPPING_PATIENCE = 12
 EVAL_EVERY = 5                    # 每多少个 epoch 评估并输出一次（中间 epoch 不打印）
 
 RANDOM_SEED = 42
@@ -935,6 +940,7 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
                                     ks=FULL_RANK_KS, hit_ks=FULL_RANK_HIT_KS,
                                     kinase_labels=None, family_names=None,
                                     kinase_names=None, max_kinases=0,
+                                    site_kinases=None,
                                     site_chunk=FULL_RANK_SITE_CHUNK,
                                     split_name='test', save_csv=False,
                                     out_dir=FULL_RANK_OUT_DIR, date_tag=None,
@@ -973,8 +979,19 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
         if max_kinases and int(max_kinases) > 0:
             items = items[:int(max_kinases)]
 
+        # P3 第三口径（排除已注释）预计算：任何激酶/家族层面注释过的位点视为"已注释"，
+        # 它们很可能是各激酶的未标注真底物——从负例池剔除后更接近真实排序能力
+        annotated_all = None
+        if site_kinases is not None:
+            annotated_all = np.zeros(num_site, dtype=bool)
+            for s_int in (site_kinases.keys() if hasattr(site_kinases, 'keys') else ()):
+                s_int = int(s_int)
+                if 0 <= s_int < num_site:
+                    annotated_all[s_int] = True
+
         rows = []
         pooled_scores, pooled_labels, pooled_ranks = [], [], []
+        pooled_clean_scores, pooled_clean_labels, pooled_clean_ranks = [], [], []
         for k_id, site_set in tqdm(items, desc=f'全候选排序[{split_name}]', leave=False):
             raw_scores = _score_kinase_all_sites(
                 model, kinase_emb, site_emb, k_id, num_site,
@@ -1000,6 +1017,23 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
             label_vec[pos] = 1
             ap = float(average_precision_score(label_vec[ap_candidates], scores[ap_candidates]))
 
+            # P3 第三口径：排除"已注释但非本激酶"的位点（P3 诊断显示它们大量占据 top
+            # 且很可能是未标注真底物，如 PRKX 的 PKA 家族位点）；本激酶正边保留
+            clean_ap = float('nan')
+            clean_pos_ranks = None
+            if annotated_all is not None:
+                is_pos_mask = label_vec.astype(bool)
+                excl = ap_candidates & ~is_pos_mask & annotated_all
+                clean_set = ap_candidates & ~excl
+                if int(clean_set.sum()) > n_pos:
+                    clean_ap = float(average_precision_score(
+                        label_vec[clean_set], scores[clean_set]))
+                    excl_sorted = excl[order]
+                    before_excl = np.concatenate([[0], np.cumsum(excl_sorted)[:-1]])
+                    clean_rank = np.empty(num_site, dtype=np.int64)
+                    clean_rank[order] = rank[order] - before_excl
+                    clean_pos_ranks = clean_rank[pos]
+
             fam_id = -1
             if kinase_labels is not None:
                 fam_id = int(kinase_labels[k_id].item()) if torch.is_tensor(kinase_labels) \
@@ -1012,11 +1046,14 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
                 'kinase_id': int(k_id), 'kinase': k_name, 'family': fam_name,
                 'family_id': fam_id, 'n_pos': n_pos, 'n_site': num_site - n_masked,
                 'full_ap': ap,
+                'clean_ap': clean_ap,
                 'mrr': float(np.mean(1.0 / pos_ranks)),
                 'median_rank': float(np.median(pos_ranks)),
                 'mean_rank': float(np.mean(pos_ranks)),
                 'best_rank': int(pos_ranks.min()),
             }
+            if clean_pos_ranks is not None:
+                row['clean_median_rank'] = float(np.median(clean_pos_ranks))
             for K in ks:
                 hit_cnt = int((pos_ranks <= K).sum())
                 row[f'recall@{K}'] = hit_cnt / n_pos
@@ -1028,6 +1065,10 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
             pooled_scores.append(scores[ap_candidates].astype(np.float32, copy=False))
             pooled_labels.append(label_vec[ap_candidates])
             pooled_ranks.append(pos_ranks)
+            if clean_pos_ranks is not None:
+                pooled_clean_scores.append(scores[clean_set].astype(np.float32, copy=False))
+                pooled_clean_labels.append(label_vec[clean_set])
+                pooled_clean_ranks.append(clean_pos_ranks)
 
         del fam_probs
 
@@ -1064,6 +1105,17 @@ def evaluate_full_candidate_ranking(model, embed_data, edge_index, num_site,
         'pooled_mrr': pooled_mrr,
         'pooled_median_rank': pooled_median_rank,
     }
+    # P3 第三口径汇总（排除已注释负例；site_kinases 未传时保持 NaN 不打印）
+    if pooled_clean_ranks:
+        fr['clean_macro_ap'] = _macro('clean_ap')
+        fr['clean_weighted_ap'] = _wmean('clean_ap')
+        fr['clean_pooled_ap'] = float(average_precision_score(
+            np.concatenate(pooled_clean_labels), np.concatenate(pooled_clean_scores)
+        ))
+        fr['clean_pooled_median_rank'] = float(np.median(
+            np.concatenate(pooled_clean_ranks).astype(np.float64)
+        ))
+        del pooled_clean_labels, pooled_clean_scores, pooled_clean_ranks
     for K in ks:
         fr[f'macro_recall@{K}'] = _macro(f'recall@{K}')
         fr[f'weighted_recall@{K}'] = _wmean(f'recall@{K}')
@@ -1180,7 +1232,9 @@ def main():
     validate_model_select_metric()
     attach_file_logging('train_no_transformer')
     logging.info("实验：无 Transformer + 原始静态 ESM 检索谱；DEGREE_ALPHA=0.5，保留 ESM similar_to 图边"
-                 f"；选模指标={MODEL_SELECT_METRIC}")
+                 f"；选模指标={MODEL_SELECT_METRIC}"
+                 f"；检索谱先验消融={'开' if ABLATE_RETRIEVAL_PRIOR else '关'}"
+                 f"；早停耐心={EARLY_STOPPING_PATIENCE}")
     logging.info(f"独立 checkpoint: {CKPT_PATH}")
     # 1. 加载图数据
     logging.info("加载异构图...")
@@ -1306,6 +1360,15 @@ def main():
     # 5. 模型初始化（若图中位点带有 window 特征，则启用 motif 编码器）
     site_window = getattr(data['site'], 'window', None)
     motif_len = int(site_window.size(1)) if site_window is not None else 0
+    # P1: ESMC per-residue 窗口表示（PCA 后）；缺失时 motif 编码器退回 BLOSUM 字符路径
+    site_residue = getattr(data['site'], 'window_residue', None)
+    motif_res_dim = int(site_residue.size(2)) if site_residue is not None else 0
+    if motif_res_dim > 0:
+        logging.info(f"P1: 位点 per-residue ESMC 特征启用（PCA {motif_res_dim} 维，"
+                     f"motif 编码器走深度编码路径）")
+    else:
+        logging.info("P1: 图中无 window_residue，motif 编码器使用 BLOSUM 字符路径"
+                    "（先运行 data_prep/add_residue_features.py）")
     logging.info(f"位点 motif 特征: {'启用, 窗口长度 ' + str(motif_len) if motif_len else '未启用'}")
 
     model = HGTTransformerNoTransformer(
@@ -1319,12 +1382,18 @@ def main():
         num_transformer_layers=0,
         dropout=0.25,
         motif_len=motif_len,
+        motif_res_dim=motif_res_dim,
         num_groups=int(family_group_map.size(1)),
         family_group_map=family_group_map,
     ).to(DEVICE)
     # R1: 非参数静态谱矩阵注入（普通张量属性，不进 state_dict；
     # eval_checkpoint 需同样注入才能复现协议）。
     model.retrieval_profile = retrieval_log.to(DEVICE) if retrieval_log is not None else None
+    if ABLATE_RETRIEVAL_PRIOR:
+        # 必须在 build_optimizer 之前冻结：门控不进任何参数组，初值 0 保持不变，检索谱项恒为 0。
+        # 谱仍注入（eval_checkpoint 加载本 checkpoint 时门控同为 0，协议一致）。
+        model.retrieval_gate.requires_grad_(False)
+        logging.info("R1 消融：retrieval_gate 冻结为 0，检索谱不参与打分；谱驱动的负样本反污染保留")
 
     # 6. 损失函数与优化器
     criterion_class = nn.CrossEntropyLoss(ignore_index=-1)
@@ -1511,13 +1580,13 @@ def main():
             model, train_data, val_edge_index, num_site,
             kinase_labels=kinase_labels, family_names=family_names,
             kinase_names=kinase_names, split_name='val',
-            mask_sites=mask_sites,
+            mask_sites=mask_sites, site_kinases=site_kinases,
         )
         fr_test = evaluate_full_candidate_ranking(
             model, train_data, test_edge_index, num_site,
             kinase_labels=kinase_labels, family_names=family_names,
             kinase_names=kinase_names, split_name='test',
-            mask_sites=mask_sites,
+            mask_sites=mask_sites, site_kinases=site_kinases,
         )
         logging.info(
             f"全候选汇总: test Macro-AP = {fr_test['macro_ap']:.4f}, "
@@ -1525,6 +1594,14 @@ def main():
             f"MRR = {fr_test['pooled_mrr']:.4f}, "
             f"正例中位秩 = {fr_test['pooled_median_rank']:.0f}"
         )
+        if 'clean_pooled_ap' in fr_test:
+            logging.info(
+                f"全候选(排除已注释)汇总: test Macro-AP = {fr_test['clean_macro_ap']:.4f}, "
+                f"加权AP = {fr_test['clean_weighted_ap']:.4f}, "
+                f"池化AP = {fr_test['clean_pooled_ap']:.4f}, "
+                f"正例中位秩 = {fr_test['clean_pooled_median_rank']:.0f}"
+                "（负例只算完全无注释位点，剔除疑似未标注真底物，更接近真实排序能力）"
+            )
 
     # 获取训练、验证、测试集的预测结果（嵌入统一由 train_data 计算）
     train_preds, train_labels = get_link_pred_predictions(
