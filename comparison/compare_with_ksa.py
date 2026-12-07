@@ -1,17 +1,34 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-与 CoPheeKSA 独立测试集对比评估。
+与 CoPheeKSA 的 ground truth 对比评估。
 
-协议与 train/train_hgt_trans.py（5c69333 基线）完全一致：
-同一张图、同款协议构建（cold-start 按激酶划分 + ESM-kNN 相似边 + 家族大组 +
-检索谱注入）、同款模型构造（含全局 Transformer 1 层），加载定稿 checkpoint
-（默认自动选取最新的 best_joint_model_trans_*.pt）后对 CoPheeKSA 提供的
-独立正/负样本打分。
+数据: CoPheeKSA/positive_KSA.csv（2353 条正 KSA）、CoPheeKSA/negative_KSA.csv（114,530 条负 KSA）
+    即 Jiang et al., Nat Commun 2025, 16:2766 的 Supplementary Data 6（Table S6），与原表逐行一致。
+    它是 CoPheeKSA 训练用的完整 ground truth，不是独立测试集:
+      正样本 = GPS 5.0 的已知 KSA 与 CoPheeMap 按 15-mer 取交集；
+      负样本 = 同一位点换到与已注释激酶不同家族的激酶（位点锚定，约 1:50）。
+论文口径（10 次 Monte Carlo 交叉验证，留出 KSA 而不是激酶，测试时正负比 1:10）的中位 AUROC
+    （Source Data, Figure 3B）: 只用 PSSM(motif) 0.907，CoPheeKSA 全特征 0.952。
+    0.78 是 CoPheeMap（位点对共调控分类器）的数字，不是 CoPheeKSA 的。
 
-两个报告口径：
-  A. 全量   —— 所有成功映射到图节点的样本（CoPheeKSA 的 independent test 口径）
-  B. 独立   —— 剔除与我们训练边重叠的正样本（严格未见样本）
+模型侧协议与 train/train_hgt_trans.py 一致: 同一张图、同款协议构建（cold-start 按激酶划分 +
+ESM-kNN 相似边 + 家族大组 + 检索谱注入）、同款模型构造（含全局 Transformer 1 层），加载定稿
+checkpoint（默认自动选取最新的 best_joint_model_trans_*.pt）后打分。
+
+报告口径——样本按其激酶在本项目划分中的归属分层，各层分开算，不再混成一个数:
+    test   测试划分激酶: 训练和选模都没用过，唯一干净的冷启动口径
+    val    验证划分激酶: 训练没用，但它们的边是早停/选模（val Hits@10）的信号，偏乐观
+    train  训练划分激酶中不在训练边里的正样本（已见激酶的新位点）
+  * 命中训练边的正样本只计数（记忆），不计入 AUROC
+  * 每层的负样本取该层激酶的全部负样本，不做论文的 1:10 抽样
+  * 负样本是位点锚定的，所以同时报同位点内排序（真激酶在该位点负样本激酶中的名次）
+
+映射:
+  * 激酶（origin_data/kinase_mapping_final.csv）: CoPheeKSA 用 HGNC 现用符号，图节点名也是
+    HGNC 现用符号，绝大多数直接用原名；表里只写例外，model 为空表示不在图里，丢弃。
+  * 位点（origin_data/mapping_ensp_to_epsd.csv）: ENSP+位置 -> EPSD 位点，再用图上 31-mer 窗口
+    核对中心 15-mer（isoform 编号错位的会在这里被拦下），对不上的丢弃。
 
 用法（WSL 项目根目录）:
     python3 comparison/compare_with_ksa.py [--ckpt model/best_joint_model_trans_xxx.pt]
@@ -25,6 +42,7 @@ import logging
 import os
 import re
 import sys
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -62,14 +80,28 @@ from data_prep.edge_levels import (
 )
 from model.hgt_transformer import HGTTransformer
 
-# CoPheeKSA 论文报告数字（independent test set 口径），仅用于对照展示
-COPHEEKSA_PAPER = {'AUROC': 0.78}
+# 论文报告数字（Source Data, Figure 3B）: 10 次 Monte Carlo 交叉验证的中位 AUROC
+PAPER_ROWS = [
+    ('CoPheeKSA 全特征 (论文)', 0.952, 'XGBoost: CoPheeMap/KMap 嵌入 + 动态特征 + PSSM'),
+    ('PSSM only (论文 motif 基线)', 0.907, '同一交叉验证，只用 motif'),
+]
+WINDOW_AA = 'ACDEFGHIKLMNPQRSTVWY'     # data_prep/add_motif_features.py 的窗口编码: 0 = 填充/非标准残基
+MER_LEN = 15
+MIN_CANDS = 3                         # 同位点内排序至少要有这么多候选激酶
+LAYERS = [
+    ('test', '测试划分（冷启动，干净）'),
+    ('val', '验证划分（参与选模，偏乐观）'),
+    ('train', '训练划分激酶的新位点'),
+]
 
 
 # ==================== 协议复现（与训练脚本 main() 一致） ====================
 
 def build_protocol():
-    """复现训练脚本的图快照与协议，返回 (train_data, 模型构造参数, 训练边集合)。"""
+    """复现训练脚本的图快照与协议。
+
+    返回 (train_data, dims, family_group_map, retrieval_log, split, full_edge_index)。
+    """
     data = torch.load(GRAPH_PATH, map_location=DEVICE, weights_only=False)
     kinase_names = data['kinase'].node_names
     num_kinase = len(kinase_names)
@@ -111,7 +143,7 @@ def build_protocol():
     )
     log.info(f"协议: 训练激酶边 {train_edge_index.size(1)} | motif 窗口 {motif_len} | "
              f"大组 {dims['num_groups']} | 检索谱已注入（gate 冻结 0）")
-    return train_data, dims, family_group_map, retrieval_log, train_edge_index.to(DEVICE)
+    return train_data, dims, family_group_map, retrieval_log, split, full_edge_index.to(DEVICE)
 
 
 def load_model(ckpt_path, dims, family_group_map, retrieval_log):
@@ -148,38 +180,73 @@ def parse_copheeksa_format(df):
                     'site_pos': int(match.group(2)),
                     'site_aa': match.group(1),
                     'kinase': str(row['kinases']),
+                    'mer15': parts[3].strip().upper(),
                 })
     return parsed
 
 
-def map_copheeksa_to_graph(parsed_data, graph, mapping_file, kinase_map):
-    """将 CoPheeKSA 样本映射到图节点索引（激酶名规范化 + ENSP/位点 → EPSD 位点）。"""
-    kinase_names = graph['kinase'].node_names
-    site_names = graph['site'].node_names
-    kinase_to_idx = {n: i for i, n in enumerate(kinase_names)}
-    site_to_idx = {n: i for i, n in enumerate(site_names)}
-    if not kinase_map:
-        kinase_map = {}
+def load_kinase_map(path):
+    """读激酶名映射表 -> {CoPheeKSA 名: 图节点名}；model 为空的条目值为 ''（不在图里，丢弃）。"""
+    if not os.path.exists(path):
+        log.warning(f"激酶映射文件不存在: {path}，全部按原名处理")
+        return {}
+    kdf = pd.read_csv(path)
+    return {str(k): ('' if pd.isna(m) else str(m)) for k, m in zip(kdf['copheeksa'], kdf['model'])}
 
-    ensp_pos_to_epsd = {}
-    if mapping_file and os.path.exists(mapping_file):
-        mdf = pd.read_csv(mapping_file)
-        for _, row in mdf.iterrows():
-            if pd.notna(row['epsd_id']):
-                ensp_pos_to_epsd[(str(row['ensp_id']), int(row['position']))] = str(row['epsd_id'])
-        log.info(f"底物映射条目: {len(ensp_pos_to_epsd)}")
-    else:
-        log.warning(f"底物映射文件不存在: {mapping_file}")
 
-    mapped, kinase_miss, site_miss = [], 0, 0
-    for item in parsed_data:
-        kinase = kinase_map.get(item['kinase'], item['kinase'])
-        if kinase not in kinase_to_idx:
-            kinase_miss += 1
+def resolve_kinases(names, kinase_to_idx, kinase_map):
+    """CoPheeKSA 激酶名 -> 图节点索引。表里有非空 model 的用表，表里为空的丢弃，表里没有的按原名。"""
+    resolved, dropped = {}, []
+    for name in names:
+        node = kinase_map.get(name, name)
+        if node and node in kinase_to_idx:
+            resolved[name] = kinase_to_idx[node]
+        else:
+            dropped.append(name)
+    return resolved, dropped
+
+
+def window_to_mers(site_window):
+    """图上的窗口编码 [num_site, L] -> 中心 15-mer 字符串数组，填充/非标准残基记为 '_'。
+
+    没有 window 属性时返回 None（此时跳过 15-mer 校验）。"""
+    if site_window is None or site_window.size(1) < MER_LEN:
+        return None
+    center = site_window.size(1) // 2
+    codes = site_window[:, center - MER_LEN // 2: center + MER_LEN // 2 + 1].cpu().numpy()
+    codes = np.where((codes >= 0) & (codes <= len(WINDOW_AA)), codes, 0)
+    table = np.array(['_'] + list(WINDOW_AA))
+    return np.array([''.join(row) for row in table[codes]])
+
+
+def mer15_agrees(mer, ref):
+    """CoPheeKSA 的 15-mer 与图上位点的 15-mer 是否相容，返回 (是否可核对, 是否一致)。
+
+    只比较双方都是标准残基的位置；图上中心是填充（窗口缺失）时视为不可核对。"""
+    if len(mer) != MER_LEN or ref[MER_LEN // 2] not in WINDOW_AA:
+        return False, True
+    if mer[MER_LEN // 2] != ref[MER_LEN // 2]:
+        return True, False
+    same = all(a == b for a, b in zip(mer, ref) if a in WINDOW_AA and b in WINDOW_AA)
+    return True, same
+
+
+def map_copheeksa_to_graph(parsed, graph, kinase_resolve, ensp_pos_to_epsd, site_mers, tag):
+    """将 CoPheeKSA 样本映射到图节点索引（ENSP/位点 -> EPSD 位点），返回成功映射的样本列表。
+
+    kinase_resolve: {CoPheeKSA 激酶名: 图节点 idx}；site_mers 为 None 时不做 15-mer 校验。
+    """
+    kinase_names = list(graph['kinase'].node_names)
+    site_to_idx = {n: i for i, n in enumerate(graph['site'].node_names)}
+    mapped, stat, mer_checked = [], Counter(), {}
+    for item in parsed:
+        kinase_idx = kinase_resolve.get(item['kinase'])
+        if kinase_idx is None:
+            stat['激酶不在图里'] += 1
             continue
         key = (item['substrate_id'], item['site_pos'])
         if key not in ensp_pos_to_epsd:
-            site_miss += 1
+            stat['底物无 EPSD 映射'] += 1
             continue
         epsd_id = ensp_pos_to_epsd[key]
         site_id = f"{epsd_id}_{item['site_aa']}{item['site_pos']}"   # EP0000009_S135
@@ -188,13 +255,25 @@ def map_copheeksa_to_graph(parsed_data, graph, mapping_file, kinase_map):
             if site_id_alt in site_to_idx:
                 site_id = site_id_alt
             else:
-                site_miss += 1
+                stat['位点不在图里'] += 1
                 continue
+        site_idx = site_to_idx[site_id]
+        if site_mers is not None:
+            mer_key = (site_idx, item['mer15'])
+            if mer_key not in mer_checked:
+                mer_checked[mer_key] = mer15_agrees(item['mer15'], site_mers[site_idx])
+            checked, agrees = mer_checked[mer_key]
+            if checked and not agrees:
+                stat['15-mer 与图不符（丢弃）'] += 1
+                continue
+            stat['15-mer 核对一致' if checked else '15-mer 无法核对（保留）'] += 1
         mapped.append({**item,
-                       'kinase_idx': kinase_to_idx[kinase],
-                       'site_idx': site_to_idx[site_id],
-                       'kinase_name': kinase})
-    log.info(f"映射统计: 总样本={len(parsed_data)} 激酶失败={kinase_miss} 底物失败={site_miss} 成功={len(mapped)}")
+                       'kinase_idx': kinase_idx,
+                       'site_idx': site_idx,
+                       'site_id': site_id,
+                       'kinase_name': kinase_names[kinase_idx]})
+    log.info(f"[{tag}] 总样本={len(parsed)} 成功={len(mapped)} | "
+             + ' '.join(f"{k}={v}" for k, v in stat.items()))
     return mapped
 
 
@@ -212,24 +291,84 @@ def score_samples(model, train_data, samples, batch_size=4096):
     return np.concatenate(preds) if preds else np.array([])
 
 
-def report(tag, y_true, y_pred, n_train_overlap):
-    """输出一个口径的指标。"""
-    if len(y_true) == 0 or len(np.unique(y_true)) < 2:
-        log.warning(f"[{tag}] 样本不足（n={len(y_true)}），跳过")
-        return None
-    m = {
-        'n': int(len(y_true)),
-        'n_pos': int(np.sum(y_true == 1)),
-        'train_overlap_pos': int(n_train_overlap),
-        'AUROC': roc_auc_score(y_true, y_pred),
-    }
-    log.info(f"[{tag}] n={m['n']} (正 {m['n_pos']}, 含训练重叠 {m['train_overlap_pos']}) | "
-             f"AUROC={m['AUROC']:.4f}")
-    return m
+# ==================== 指标 ====================
+
+def kinase_layer_table(split):
+    """激酶节点 idx -> 'train' / 'val' / 'test'（本项目划分）。"""
+    layer = {}
+    for name in ('train', 'val', 'test'):
+        for k in np.asarray(split[name + '_k']).ravel():
+            layer[int(k)] = name
+    return layer
+
+
+def within_site_ranks(pos, neg_pred_by_site):
+    """同位点内排序：每个正样本的真激酶得分在该位点全部负样本激酶中的分位。
+
+    pos: [(site_idx, pred)]；分位 = 严格低于它的比例 + 0.5 * 并列比例。
+    返回 [(分位, 候选数)]，候选数不足 MIN_CANDS 的跳过。"""
+    ranks = []
+    for site_idx, pred in pos:
+        neg = neg_pred_by_site.get(site_idx)
+        if neg is None or len(neg) < MIN_CANDS:
+            continue
+        ranks.append(((neg < pred).mean() + 0.5 * (neg == pred).mean(), len(neg)))
+    return ranks
+
+
+def within_site_summary(ranks):
+    """把分位列表汇总成平均分位与前 k 比例（前 k 只在候选数 >= k 的样本上算）。"""
+    out = {}
+    if not ranks:
+        return out
+    pct = np.array([r[0] for r in ranks])
+    n = np.array([r[1] for r in ranks])
+    out['n_rank'] = len(ranks)
+    out['mean_pct'] = float(pct.mean())
+    for k in (1, 5, 10):
+        mask = n >= k
+        out[f'top{k}'] = float(np.mean(pct[mask] >= 1 - (k - 1) / n[mask])) if mask.any() else None
+    return out
+
+
+def score_metrics(pos, neg, neg_pred_by_site):
+    """一组已剔除训练边的正样本对一组负样本的指标。"""
+    row = {'n_pos': len(pos), 'n_kinase': len({d['kinase_idx'] for d in pos}), 'n_neg': len(neg)}
+    if len(pos) >= 2 and len(neg) >= 2:
+        y = np.r_[np.ones(len(pos)), np.zeros(len(neg))]
+        p = np.r_[[d['pred'] for d in pos], [d['pred'] for d in neg]]
+        row['AUROC'] = float(roc_auc_score(y, p))
+    row.update(within_site_summary(within_site_ranks([(d['site_idx'], d['pred']) for d in pos],
+                                                     neg_pred_by_site)))
+    return row
+
+
+def log_metrics(tag, row):
+    """输出一组的指标。"""
+    auroc = f"{row['AUROC']:.4f}" if 'AUROC' in row else 'NA'
+    log.info(f"[{tag}] 未见正样本 {row['n_pos']}（{row['n_kinase']} 个激酶）| "
+             f"负样本 {row['n_neg']} | AUROC={auroc}")
+    if row.get('n_rank'):
+        parts = [f"平均分位 {row['mean_pct']:.3f}"]
+        parts += [f"前{k} {row[f'top{k}']:.3f}" for k in (1, 5, 10) if row.get(f'top{k}') is not None]
+        log.info("    同位点排序: " + ' | '.join(parts))
+
+
+def to_csv_row(method, row, note=''):
+    """指标 dict -> 对照表的一行（同位点前 k 比例改名为 *_in_site，与其他列区分）。"""
+    out = {'method': method, 'AUROC': None, 'n_pos': None, 'n_kinase': None, 'n_neg': None,
+           'top1_in_site': None, 'top5_in_site': None, 'top10_in_site': None, 'note': note}
+    for k in ('AUROC', 'n_pos', 'n_kinase', 'n_neg'):
+        if k in row:
+            out[k] = round(row[k], 4) if k == 'AUROC' else row[k]
+    for k in (1, 5, 10):
+        if row.get(f'top{k}') is not None:
+            out[f'top{k}_in_site'] = round(row[f'top{k}'], 4)
+    return out
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--ckpt', default=None, help='checkpoint 路径；缺省自动选最新 best_joint_model_trans_*.pt')
     ap.add_argument('--data-dir', default='CoPheeKSA')
     ap.add_argument('--mapping', default='origin_data/mapping_ensp_to_epsd.csv')
@@ -245,9 +384,11 @@ def main():
 
     # 1. 协议复现 + 模型加载
     log.info("步骤1: 复现训练协议并加载模型")
-    train_data, dims, family_group_map, retrieval_log, train_edge_index = build_protocol()
+    train_data, dims, family_group_map, retrieval_log, split, full_edge_index = build_protocol()
     model = load_model(ckpt, dims, family_group_map, retrieval_log)
-    train_edge_set = set(map(tuple, train_edge_index.cpu().t().tolist()))
+    train_edge_set = set(map(tuple, split['train'].cpu().t().tolist()))
+    full_edge_set = set(map(tuple, full_edge_index.cpu().t().tolist()))
+    kinase_layer = kinase_layer_table(split)
 
     # 2. CoPheeKSA 数据
     log.info("步骤2: 加载并解析 CoPheeKSA 数据")
@@ -257,20 +398,34 @@ def main():
     neg_parsed = parse_copheeksa_format(neg_df)
     log.info(f"正样本解析: {len(pos_parsed)}/{len(pos_df)}  负样本解析: {len(neg_parsed)}/{len(neg_df)}")
 
-    # 3. 映射到图节点（零样本模型：无需划分训练/测试，全部作为独立测试样本）
+    # 3. 映射到图节点
     log.info("步骤3: 映射到图节点")
-    kinase_map = {}
-    if os.path.exists(args.kinase_map):
-        kdf = pd.read_csv(args.kinase_map)
-        kinase_map = dict(zip(kdf['copheeksa'], kdf['model']))
-        log.info(f"激酶名称映射: {len(kinase_map)} 条")
-    else:
-        log.warning(f"激酶映射文件不存在: {args.kinase_map}")
+    kinase_map = load_kinase_map(args.kinase_map)
+    log.info(f"激酶名称映射: {len(kinase_map)} 条（{args.kinase_map}）")
+    kinase_to_idx = {n: i for i, n in enumerate(train_data['kinase'].node_names)}
+    all_kinases = sorted({d['kinase'] for d in pos_parsed} | {d['kinase'] for d in neg_parsed})
+    kinase_resolve, dropped = resolve_kinases(all_kinases, kinase_to_idx, kinase_map)
+    n_pos_dropped = sum(1 for d in pos_parsed if d['kinase'] in dropped)
+    log.info(f"激酶解析: 共 {len(all_kinases)} 个，图里找到 {len(kinase_resolve)} 个，"
+             f"丢弃 {len(dropped)} 个（涉及正样本 {n_pos_dropped}）: {dropped}")
 
+    ensp_pos_to_epsd = {}
+    if os.path.exists(args.mapping):
+        mdf = pd.read_csv(args.mapping)
+        for _, row in mdf.iterrows():
+            if pd.notna(row['epsd_id']):
+                ensp_pos_to_epsd[(str(row['ensp_id']), int(row['position']))] = str(row['epsd_id'])
+        log.info(f"底物映射条目: {len(ensp_pos_to_epsd)}")
+    else:
+        log.warning(f"底物映射文件不存在: {args.mapping}")
+
+    site_mers = window_to_mers(getattr(train_data['site'], 'window', None))
+    if site_mers is None:
+        log.info("图上没有位点窗口，跳过 15-mer 校验")
     log.info("正样本:")
-    pos_mapped = map_copheeksa_to_graph(pos_parsed, train_data, args.mapping, kinase_map)
+    pos_mapped = map_copheeksa_to_graph(pos_parsed, train_data, kinase_resolve, ensp_pos_to_epsd, site_mers, '正样本')
     log.info("负样本:")
-    neg_mapped = map_copheeksa_to_graph(neg_parsed, train_data, args.mapping, kinase_map)
+    neg_mapped = map_copheeksa_to_graph(neg_parsed, train_data, kinase_resolve, ensp_pos_to_epsd, site_mers, '负样本')
     if not pos_mapped or not neg_mapped:
         log.error("映射成功率过低，检查映射文件")
         sys.exit(1)
@@ -279,47 +434,90 @@ def main():
     log.info("步骤4: 零样本打分")
     pos_pred = score_samples(model, train_data, pos_mapped)
     neg_pred = score_samples(model, train_data, neg_mapped)
+    pos = [dict(d, pred=float(p)) for d, p in zip(pos_mapped, pos_pred)]
+    neg = [dict(d, pred=float(p)) for d, p in zip(neg_mapped, neg_pred)]
 
-    # 5. 两个口径评估
+    # 5. 分层评估：训练边只计数，其余按激酶归属分层
     log.info("步骤5: 评估")
-    pos_overlap = np.array([(d['kinase_idx'], d['site_idx']) in train_edge_set for d in pos_mapped])
+    pos_train = [d for d in pos if (d['kinase_idx'], d['site_idx']) in train_edge_set]
+    pos_unseen = [d for d in pos if (d['kinase_idx'], d['site_idx']) not in train_edge_set]
+    log.info(f"正样本 {len(pos)} 条: 命中训练边（记忆）{len(pos_train)}，未见 {len(pos_unseen)}")
+    memo = score_metrics(pos_train, neg, {})
+    log.info(f"训练边正样本 vs 全部负样本: AUROC={memo.get('AUROC', float('nan')):.4f}，"
+             f"得分均值 {np.mean([d['pred'] for d in pos_train]):.4f}" if pos_train else "没有命中训练边的正样本")
 
-    y_all = np.concatenate([np.ones(len(pos_pred)), np.zeros(len(neg_pred))])
-    p_all = np.concatenate([pos_pred, neg_pred])
-    m_full = report('全量', y_all, p_all, pos_overlap.sum())
+    neg_pred_by_site = {}
+    for d in neg:
+        neg_pred_by_site.setdefault(d['site_idx'], []).append(d['pred'])
+    neg_pred_by_site = {s: np.array(v) for s, v in neg_pred_by_site.items()}
 
-    keep = ~pos_overlap
-    y_ind = np.concatenate([np.ones(int(keep.sum())), np.zeros(len(neg_pred))])
-    p_ind = np.concatenate([pos_pred[keep], neg_pred])
-    m_ind = report('独立(剔除训练重叠)', y_ind, p_ind, 0)
-
-    # 6. 对照表与落盘
-    rows = [{'method': 'CoPheeKSA (XGBoost, 论文)', 'AUROC': COPHEEKSA_PAPER['AUROC'],
-             'n': None, 'note': 'independent test set'}]
-    if m_full:
-        rows.append({'method': 'HGT+Trans (ours, 全量)', 'AUROC': round(m_full['AUROC'], 4),
-                     'n': m_full['n'], 'note': f"训练重叠正样本 {m_full['train_overlap_pos']}"})
-    if m_ind:
-        rows.append({'method': 'HGT+Trans (ours, 独立)', 'AUROC': round(m_ind['AUROC'], 4),
-                     'n': m_ind['n'], 'note': '剔除训练重叠'})
+    rows = [to_csv_row(name, {'AUROC': auroc}, note) for name, auroc, note in PAPER_ROWS]
+    for layer, desc in LAYERS:
+        p_l = [d for d in pos_unseen if kinase_layer.get(d['kinase_idx']) == layer]
+        n_l = [d for d in neg if kinase_layer.get(d['kinase_idx']) == layer]
+        tag = f"{layer} {desc}"
+        if not p_l:
+            log.info(f"[{tag}] 没有可用的未见正样本，跳过")
+            continue
+        row = score_metrics(p_l, n_l, neg_pred_by_site)
+        log_metrics(tag, row)
+        top = Counter(d['kinase_name'] for d in p_l).most_common(3)
+        log.info("    正样本最多的激酶: " + ', '.join(f"{k} {c}" for k, c in top))
+        rows.append(to_csv_row(f"HGT+Trans (ours, {layer} 层)", row, desc))
+        if row['n_kinase'] > 1:
+            dominant = top[0][0]
+            row_wo = score_metrics([d for d in p_l if d['kinase_name'] != dominant], n_l, neg_pred_by_site)
+            log_metrics(f"    去掉 {dominant}", row_wo)
+            rows.append(to_csv_row(f"HGT+Trans (ours, {layer} 层去掉 {dominant})", row_wo))
+    rest = [d for d in pos_unseen if kinase_layer.get(d['kinase_idx']) not in {l for l, _ in LAYERS}]
+    if rest:
+        row = score_metrics(rest, neg, neg_pred_by_site)
+        log_metrics("不在任何划分里的激酶", row)
+        rows.append(to_csv_row("HGT+Trans (ours, 未划分激酶)", row))
+    pooled = score_metrics(pos_unseen, neg, neg_pred_by_site)
+    log_metrics("三层合并（仅供参考，各层分数尺度不同）", pooled)
+    rows.append(to_csv_row("HGT+Trans (ours, 三层合并)", pooled, "仅供参考，各层分数尺度不同"))
 
     log.info("==== 对照表 ====")
-    for line in pd.DataFrame(rows).to_string(index=False).splitlines():
+    table = pd.DataFrame(rows)
+    for line in table.to_string(index=False).splitlines():
         log.info(line)
 
+    # 6. 落盘
     os.makedirs(args.out_dir, exist_ok=True)
-    pd.DataFrame(rows).to_csv(os.path.join(args.out_dir, 'metrics.csv'), index=False)
-    # 逐样本明细（供后续分析：分激酶、按家族拆分等）
+    table.to_csv(os.path.join(args.out_dir, 'metrics.csv'), index=False)
+    # 逐样本明细
     detail = pd.DataFrame(
-        [dict(kinase=d['kinase_name'], site_idx=d['site_idx'], kinase_idx=d['kinase_idx'],
-              label=1, pred=float(p), train_overlap=bool(o))
-         for d, p, o in zip(pos_mapped, pos_pred, pos_overlap)] +
-        [dict(kinase=d['kinase_name'], site_idx=d['site_idx'], kinase_idx=d['kinase_idx'],
-              label=0, pred=float(p), train_overlap=False)
-         for d, p in zip(neg_mapped, neg_pred)]
+        [dict(copheeksa=d['kinase'], kinase=d['kinase_name'], site=d['site_id'],
+              kinase_idx=d['kinase_idx'], site_idx=d['site_idx'], label=1, pred=d['pred'],
+              in_train=(d['kinase_idx'], d['site_idx']) in train_edge_set,
+              in_full_graph=(d['kinase_idx'], d['site_idx']) in full_edge_set,
+              layer=kinase_layer.get(d['kinase_idx'], 'none'))
+         for d in pos] +
+        [dict(copheeksa=d['kinase'], kinase=d['kinase_name'], site=d['site_id'],
+              kinase_idx=d['kinase_idx'], site_idx=d['site_idx'], label=0, pred=d['pred'],
+              in_train=(d['kinase_idx'], d['site_idx']) in train_edge_set,
+              in_full_graph=(d['kinase_idx'], d['site_idx']) in full_edge_set,
+              layer=kinase_layer.get(d['kinase_idx'], 'none'))
+         for d in neg]
     )
     detail.to_csv(os.path.join(args.out_dir, 'per_sample_predictions.csv'), index=False)
-    log.info(f"结果已保存: {args.out_dir}/metrics.csv, per_sample_predictions.csv")
+    # 逐激酶明细（未见正样本 >= 5 且负样本 >= 10 才给 AUROC）
+    neg_by_kinase = {}
+    for d in neg:
+        neg_by_kinase.setdefault(d['kinase_idx'], []).append(d['pred'])
+    per_kinase = []
+    for kidx, name in sorted({(d['kinase_idx'], d['kinase_name']) for d in pos}):
+        p_k = [d for d in pos_unseen if d['kinase_idx'] == kidx]
+        n_k = neg_by_kinase.get(kidx, [])
+        item = dict(kinase=name, layer=kinase_layer.get(kidx, 'none'), n_pos_unseen=len(p_k),
+                    n_pos_train_edge=sum(1 for d in pos_train if d['kinase_idx'] == kidx), n_neg=len(n_k))
+        if len(p_k) >= 5 and len(n_k) >= 10:
+            y = np.r_[np.ones(len(p_k)), np.zeros(len(n_k))]
+            item['AUROC'] = float(roc_auc_score(y, np.r_[[d['pred'] for d in p_k], n_k]))
+        per_kinase.append(item)
+    pd.DataFrame(per_kinase).to_csv(os.path.join(args.out_dir, 'per_kinase_metrics.csv'), index=False)
+    log.info(f"结果已保存: {args.out_dir}/metrics.csv, per_sample_predictions.csv, per_kinase_metrics.csv")
 
 
 if __name__ == '__main__':
