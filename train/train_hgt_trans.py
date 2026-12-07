@@ -138,7 +138,7 @@ LR_PATIENCE = 3
 LR_FACTOR = 0.5
 LR_MIN = 1e-6
 EPOCHS = 2000
-EARLY_STOPPING_PATIENCE = 20
+EARLY_STOPPING_PATIENCE = 12
 EVAL_EVERY = 5                    # 每多少个 epoch 评估并输出一次（中间 epoch 不打印）
 
 RANDOM_SEED = 42
@@ -165,7 +165,6 @@ def save_checkpoint(model, path=CKPT_PATH, retries=5):
             logging.warning(f"checkpoint 保存失败（第 {attempt}/{retries} 次）: {e}")
             if attempt < retries:
                 time.sleep(1.0 * attempt)
-    logging.error("checkpoint 保存彻底失败，本轮跳过（训练继续）")
     return False
 
 def load_checkpoint(path=CKPT_PATH, retries=5):
@@ -1169,7 +1168,7 @@ def model_select_label():
 def main():
     validate_model_select_metric()
     attach_file_logging('train_trans')
-    logging.info("实验：无 Transformer + 原始静态 ESM 检索谱；DEGREE_ALPHA=0.5，保留 ESM similar_to 图边"
+    logging.info("实验：带 Transformer(1层) + 原始静态 ESM 检索谱；DEGREE_ALPHA=0.5，保留 ESM similar_to 图边"
                  f"；选模指标={MODEL_SELECT_METRIC}")
     logging.info(f"独立 checkpoint: {CKPT_PATH}")
     # 1. 加载图数据
@@ -1307,7 +1306,7 @@ def main():
         num_heads=4,
         num_hgt_layers=2,
         num_transformer_layers=1,
-        dropout=0.25,
+        dropout=0.3,
         motif_len=motif_len,
         num_groups=int(family_group_map.size(1)),
         family_group_map=family_group_map,
