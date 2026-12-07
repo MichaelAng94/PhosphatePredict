@@ -31,7 +31,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-from sklearn.metrics import roc_auc_score, average_precision_score
+from sklearn.metrics import roc_auc_score
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 for p in (str(PROJECT_ROOT), str(PROJECT_ROOT / 'train')):
@@ -222,10 +222,9 @@ def report(tag, y_true, y_pred, n_train_overlap):
         'n_pos': int(np.sum(y_true == 1)),
         'train_overlap_pos': int(n_train_overlap),
         'AUROC': roc_auc_score(y_true, y_pred),
-        'AUPRC': average_precision_score(y_true, y_pred),
     }
     log.info(f"[{tag}] n={m['n']} (正 {m['n_pos']}, 含训练重叠 {m['train_overlap_pos']}) | "
-             f"AUROC={m['AUROC']:.4f}  AUPRC={m['AUPRC']:.4f}")
+             f"AUROC={m['AUROC']:.4f}")
     return m
 
 
@@ -233,9 +232,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--ckpt', default=None, help='checkpoint 路径；缺省自动选最新 best_joint_model_trans_*.pt')
     ap.add_argument('--data-dir', default='CoPheeKSA')
-    ap.add_argument('--mapping', default='mapping_ensp_to_epsd.csv')
-    ap.add_argument('--kinase-map', default='kinase_mapping_final.csv')
-    ap.add_argument('--out-dir', default='copheeksa_comparison')
+    ap.add_argument('--mapping', default='origin_data/mapping_ensp_to_epsd.csv')
+    ap.add_argument('--kinase-map', default='origin_data/kinase_mapping_final.csv')
+    ap.add_argument('--out-dir', default='comparison')
     args = ap.parse_args()
 
     ckpt = args.ckpt or sorted(glob.glob('model/best_joint_model_trans_*.pt'))[-1]
@@ -295,15 +294,14 @@ def main():
     m_ind = report('独立(剔除训练重叠)', y_ind, p_ind, 0)
 
     # 6. 对照表与落盘
-    rows = [{'method': 'CoPheeKSA (XGBoost, 论文)', 'AUROC': COPHEEKSA_PAPER['AUROC'], 'AUPRC': None,
+    rows = [{'method': 'CoPheeKSA (XGBoost, 论文)', 'AUROC': COPHEEKSA_PAPER['AUROC'],
              'n': None, 'note': 'independent test set'}]
     if m_full:
         rows.append({'method': 'HGT+Trans (ours, 全量)', 'AUROC': round(m_full['AUROC'], 4),
-                     'AUPRC': round(m_full['AUPRC'], 4), 'n': m_full['n'],
-                     'note': f"训练重叠正样本 {m_full['train_overlap_pos']}"})
+                     'n': m_full['n'], 'note': f"训练重叠正样本 {m_full['train_overlap_pos']}"})
     if m_ind:
         rows.append({'method': 'HGT+Trans (ours, 独立)', 'AUROC': round(m_ind['AUROC'], 4),
-                     'AUPRC': round(m_ind['AUPRC'], 4), 'n': m_ind['n'], 'note': '剔除训练重叠'})
+                     'n': m_ind['n'], 'note': '剔除训练重叠'})
 
     log.info("==== 对照表 ====")
     for line in pd.DataFrame(rows).to_string(index=False).splitlines():
@@ -311,7 +309,7 @@ def main():
 
     os.makedirs(args.out_dir, exist_ok=True)
     pd.DataFrame(rows).to_csv(os.path.join(args.out_dir, 'metrics.csv'), index=False)
-    # 逐样本明细（供后续分析：分激酶 AP、按家族拆分等）
+    # 逐样本明细（供后续分析：分激酶、按家族拆分等）
     detail = pd.DataFrame(
         [dict(kinase=d['kinase_name'], site_idx=d['site_idx'], kinase_idx=d['kinase_idx'],
               label=1, pred=float(p), train_overlap=bool(o))

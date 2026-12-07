@@ -1,0 +1,4 @@
+method,AUROC,n,note
+"CoPheeKSA (XGBoost, 论文)",0.78,,independent test set
+"HGT+Trans (ours, 全量)",0.9668,44510.0,训练重叠正样本 484
+"HGT+Trans (ours, 独立)",0.9204,44026.0,剔除训练重叠
