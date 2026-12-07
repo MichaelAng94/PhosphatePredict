@@ -1,0 +1,102 @@
+2026-11-18 11:50:54,345 - INFO - 训练日志本地保存: /mnt/d/PhosphatePredict/logs/train_no_transformer_20261118_115054.log
+2026-11-18 11:50:54,350 - INFO - 实验：无 Transformer + 原始静态 ESM 检索谱；DEGREE_ALPHA=0.5，保留 ESM similar_to 图边
+2026-11-18 11:50:54,351 - INFO - 独立 checkpoint: /mnt/d/PhosphatePredict/model/best_joint_model_no_transformer_20261118_115054.pt
+2026-11-18 11:50:54,352 - INFO - 加载异构图...
+2026-11-18 11:50:54,867 - INFO - 激酶节点数: 567, 底物节点数: 11123
+2026-11-18 11:50:55,036 - INFO - 激酶家族类别数: 130, 有标签的激酶数: 359
+2026-11-18 11:50:55,143 - INFO - 激酶分类 - 训练: 251, 验证: 72, 测试: 36
+2026-11-18 11:50:55,173 - INFO - 链接预测 - 按激酶划分(cold-start): 训练激酶 317, 验证激酶 90, 测试激酶 46 | 训练边: 20155, 验证边: 5146, 测试边: 2483
+2026-11-18 11:50:55,264 - WARNING - P2-B1: 1 个激酶 ESM 向量范数近零（疑似缺失嵌入零填充），其相似边与输入特征均不可靠，请检查上游 ESM 数据
+2026-11-18 11:50:55,279 - INFO - P2-B1: 1 个激酶低于阈值无相似边，已强制连 top-1 保底邻居（其 top1 相似度 median=0.000，过低则说明 ESM 嵌入本身可疑）
+2026-11-18 11:50:55,363 - INFO - P2-B1: 候选相似度 top10 分布 median=0.967 min=0.000 max=1.000 | 阈值 0.75 后边数 8300，中位度数 10，无邻居激酶 0/567
+2026-11-18 11:50:56,540 - INFO - P2-B2: 130 个家族聚为 12 个大组
+2026-11-18 11:50:56,594 - INFO - R1: 检索谱先验 top20/tau=0.05 构建完成，有非零谱的激酶占比 100.0%（其余激酶无近邻训练底物可继承，退化为纯学习分支）
+2026-11-18 11:50:56,595 - INFO - R1.1: 置信度调制 center=0.85/temp=0.04，conf 中位数 0.966，低置信(<0.25)激酶 0.2%（谱先验自动关闭，防错误先验）
+2026-11-18 11:50:56,596 - INFO - R1.1 conf 诊断: TAF1=0.967, RON=0.963, PKM=0.845, CHAK2=0.973, LKB1=0.939, VRK1=0.938, AURC=0.865, P38D=0.977, EGFR=0.966, TTK=0.965
+2026-11-18 11:50:56,609 - INFO - 位点 motif 特征: 启用, 窗口长度 31
+2026-11-18 11:50:56,677 - INFO - 优化器: 门控/偏置 3 个参数 @ lr=0.0005，主干 64 个 @ lr=9e-05
+2026-11-18 11:50:56,682 - INFO - P1 难负上下文: 有家族标签激酶 359, 蛋白 3792 个（多位点蛋白 2154 个）
+2026-11-18 11:51:02,775 - INFO - Epoch 005 | Loss: 5.7596 [fam 2.334 | link 0.412 | rank 0.313 | nce 2.000 | grp 0.701] | Train Acc: 0.1952, Val Acc: 0.1111, Val G-Acc: 0.5833 | Train AUC: 0.8915, Val AUC: 0.7179, Val PR-AUC: 0.2962 | Val F1@0.5: 0.0000 | Val F1*(thr=0.174): 0.3893, Prec*: 0.2519, Rec*: 0.8572 | 标定: ret +0.01 | bil +0.01
+2026-11-18 11:51:02,877 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.2962, Val F1* = 0.3893 @ thr 0.174)
+2026-11-18 11:51:08,310 - INFO - Epoch 010 | Loss: 4.8048 [fam 2.210 | link 0.370 | rank 0.208 | nce 1.643 | grp 0.374] | Train Acc: 0.2869, Val Acc: 0.1944, Val G-Acc: 0.7778 | Train AUC: 0.9636, Val AUC: 0.8054, Val PR-AUC: 0.4129 | Val F1@0.5: 0.0000 | Val F1*(thr=0.265): 0.4799, Prec*: 0.3991, Rec*: 0.6016 | 标定: ret +0.02 | bil +0.03
+2026-11-18 11:51:08,406 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.4129, Val F1* = 0.4799 @ thr 0.265)
+2026-11-18 11:51:14,684 - INFO - Epoch 015 | Loss: 4.2187 [fam 2.086 | link 0.340 | rank 0.156 | nce 1.403 | grp 0.233] | Train Acc: 0.3944, Val Acc: 0.2083, Val G-Acc: 0.7917 | Train AUC: 0.9809, Val AUC: 0.8311, Val PR-AUC: 0.4633 | Val F1@0.5: 0.0482 | Val F1*(thr=0.215): 0.5134, Prec*: 0.3761, Rec*: 0.8088 | 标定: ret +0.02 | bil +0.05
+2026-11-18 11:51:14,793 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.4633, Val F1* = 0.5134 @ thr 0.215)
+2026-11-18 11:51:20,334 - INFO - Epoch 020 | Loss: 3.8135 [fam 1.953 | link 0.327 | rank 0.142 | nce 1.247 | grp 0.144] | Train Acc: 0.4343, Val Acc: 0.2500, Val G-Acc: 0.8194 | Train AUC: 0.9864, Val AUC: 0.8494, Val PR-AUC: 0.4963 | Val F1@0.5: 0.0192 | Val F1*(thr=0.228): 0.5473, Prec*: 0.4089, Rec*: 0.8272 | 标定: ret +0.02 | bil +0.06
+2026-11-18 11:51:20,439 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.4963, Val F1* = 0.5473 @ thr 0.228)
+2026-11-18 11:51:25,913 - INFO - Epoch 025 | Loss: 3.4158 [fam 1.817 | link 0.315 | rank 0.129 | nce 1.063 | grp 0.092] | Train Acc: 0.4422, Val Acc: 0.2500, Val G-Acc: 0.7639 | Train AUC: 0.9894, Val AUC: 0.8580, Val PR-AUC: 0.5284 | Val F1@0.5: 0.0464 | Val F1*(thr=0.249): 0.5628, Prec*: 0.4274, Rec*: 0.8239 | 标定: ret +0.01 | bil +0.08
+2026-11-18 11:51:26,341 - INFO -   [全候选/val] AP宏 0.0526 | AP加权 0.1079 | R@50 0.063 | Hits@10 0.233 | MRR 0.010
+2026-11-18 11:51:26,434 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.5284, Val F1* = 0.5628 @ thr 0.249)
+2026-11-18 11:51:31,873 - INFO - Epoch 030 | Loss: 3.0117 [fam 1.658 | link 0.295 | rank 0.108 | nce 0.891 | grp 0.061] | Train Acc: 0.4821, Val Acc: 0.2500, Val G-Acc: 0.7639 | Train AUC: 0.9920, Val AUC: 0.8647, Val PR-AUC: 0.5402 | Val F1@0.5: 0.0933 | Val F1*(thr=0.289): 0.5747, Prec*: 0.4618, Rec*: 0.7608 | 标定: ret +0.01 | bil +0.09
+2026-11-18 11:51:31,999 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.5402, Val F1* = 0.5747 @ thr 0.289)
+2026-11-18 11:51:37,409 - INFO - Epoch 035 | Loss: 2.8625 [fam 1.508 | link 0.290 | rank 0.106 | nce 0.920 | grp 0.038] | Train Acc: 0.5060, Val Acc: 0.2778, Val G-Acc: 0.7778 | Train AUC: 0.9946, Val AUC: 0.8711, Val PR-AUC: 0.5723 | Val F1@0.5: 0.0701 | Val F1*(thr=0.285): 0.5759, Prec*: 0.4583, Rec*: 0.7746 | 标定: ret -0.00 | bil +0.10
+2026-11-18 11:51:37,538 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.5723, Val F1* = 0.5759 @ thr 0.285)
+2026-11-18 11:51:43,013 - INFO - Epoch 040 | Loss: 2.6513 [fam 1.357 | link 0.283 | rank 0.104 | nce 0.875 | grp 0.032] | Train Acc: 0.5538, Val Acc: 0.3056, Val G-Acc: 0.7917 | Train AUC: 0.9948, Val AUC: 0.8766, Val PR-AUC: 0.5868 | Val F1@0.5: 0.1751 | Val F1*(thr=0.335): 0.6127, Prec*: 0.5512, Rec*: 0.6897 | 标定: ret -0.01 | bil +0.11
+2026-11-18 11:51:43,144 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.5868, Val F1* = 0.6127 @ thr 0.335)
+2026-11-18 11:51:49,463 - INFO - Epoch 045 | Loss: 2.3879 [fam 1.205 | link 0.272 | rank 0.092 | nce 0.799 | grp 0.020] | Train Acc: 0.5936, Val Acc: 0.3194, Val G-Acc: 0.7778 | Train AUC: 0.9954, Val AUC: 0.8796, Val PR-AUC: 0.6034 | Val F1@0.5: 0.1856 | Val F1*(thr=0.321): 0.6228, Prec*: 0.5614, Rec*: 0.6992 | 标定: ret -0.01 | bil +0.12
+2026-11-18 11:51:49,592 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.6034, Val F1* = 0.6228 @ thr 0.321)
+2026-11-18 11:51:55,131 - INFO - Epoch 050 | Loss: 2.0923 [fam 1.061 | link 0.265 | rank 0.080 | nce 0.664 | grp 0.022] | Train Acc: 0.6335, Val Acc: 0.3194, Val G-Acc: 0.7639 | Train AUC: 0.9966, Val AUC: 0.8849, Val PR-AUC: 0.6181 | Val F1@0.5: 0.1865 | Val F1*(thr=0.342): 0.6205, Prec*: 0.5805, Rec*: 0.6663 | 标定: ret -0.02 | bil +0.13
+2026-11-18 11:51:55,568 - INFO -   [全候选/val] AP宏 0.0701 | AP加权 0.1479 | R@50 0.078 | Hits@10 0.300 | MRR 0.013
+2026-11-18 11:51:55,727 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.6181, Val F1* = 0.6205 @ thr 0.342)
+2026-11-18 11:52:01,137 - INFO - Epoch 055 | Loss: 1.9939 [fam 0.937 | link 0.262 | rank 0.084 | nce 0.700 | grp 0.011] | Train Acc: 0.6773, Val Acc: 0.3611, Val G-Acc: 0.8056 | Train AUC: 0.9955, Val AUC: 0.8844, Val PR-AUC: 0.6159 | Val F1@0.5: 0.2112 | Val F1*(thr=0.343): 0.6213, Prec*: 0.5662, Rec*: 0.6883 | 标定: ret -0.03 | bil +0.14
+2026-11-18 11:52:06,576 - INFO - Epoch 060 | Loss: 1.8849 [fam 0.830 | link 0.263 | rank 0.089 | nce 0.690 | grp 0.013] | Train Acc: 0.7490, Val Acc: 0.4167, Val G-Acc: 0.7500 | Train AUC: 0.9967, Val AUC: 0.8825, Val PR-AUC: 0.6049 | Val F1@0.5: 0.1062 | Val F1*(thr=0.320): 0.6161, Prec*: 0.5479, Rec*: 0.7037 | 标定: ret -0.03 | bil +0.15
+2026-11-18 11:52:11,973 - INFO - Epoch 065 | Loss: 1.8052 [fam 0.734 | link 0.254 | rank 0.081 | nce 0.726 | grp 0.010] | Train Acc: 0.8008, Val Acc: 0.4444, Val G-Acc: 0.7778 | Train AUC: 0.9973, Val AUC: 0.8900, Val PR-AUC: 0.6344 | Val F1@0.5: 0.1889 | Val F1*(thr=0.358): 0.6185, Prec*: 0.6124, Rec*: 0.6248 | 标定: ret -0.03 | bil +0.15
+2026-11-18 11:52:12,066 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.6344, Val F1* = 0.6185 @ thr 0.358)
+2026-11-18 11:52:17,513 - INFO - Epoch 070 | Loss: 1.5655 [fam 0.625 | link 0.247 | rank 0.076 | nce 0.610 | grp 0.008] | Train Acc: 0.8964, Val Acc: 0.5000, Val G-Acc: 0.7639 | Train AUC: 0.9980, Val AUC: 0.8873, Val PR-AUC: 0.6332 | Val F1@0.5: 0.1693 | Val F1*(thr=0.332): 0.6243, Prec*: 0.5746, Rec*: 0.6834 | 标定: ret -0.04 | bil +0.16
+2026-11-18 11:52:23,842 - INFO - Epoch 075 | Loss: 1.4419 [fam 0.557 | link 0.236 | rank 0.067 | nce 0.571 | grp 0.011] | Train Acc: 0.9124, Val Acc: 0.5139, Val G-Acc: 0.7639 | Train AUC: 0.9976, Val AUC: 0.8888, Val PR-AUC: 0.6399 | Val F1@0.5: 0.1947 | Val F1*(thr=0.342): 0.6233, Prec*: 0.5960, Rec*: 0.6531 | 标定: ret -0.04 | bil +0.17
+2026-11-18 11:52:24,265 - INFO -   [全候选/val] AP宏 0.0919 | AP加权 0.1524 | R@50 0.090 | Hits@10 0.378 | MRR 0.014
+2026-11-18 11:52:24,397 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.6399, Val F1* = 0.6233 @ thr 0.342)
+2026-11-18 11:52:29,811 - INFO - Epoch 080 | Loss: 1.3389 [fam 0.479 | link 0.232 | rank 0.066 | nce 0.554 | grp 0.008] | Train Acc: 0.9283, Val Acc: 0.5139, Val G-Acc: 0.7917 | Train AUC: 0.9985, Val AUC: 0.8918, Val PR-AUC: 0.6423 | Val F1@0.5: 0.1789 | Val F1*(thr=0.333): 0.6281, Prec*: 0.5803, Rec*: 0.6844 | 标定: ret -0.05 | bil +0.17
+2026-11-18 11:52:29,937 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.6423, Val F1* = 0.6281 @ thr 0.333)
+2026-11-18 11:52:35,335 - INFO - Epoch 085 | Loss: 1.3451 [fam 0.412 | link 0.235 | rank 0.070 | nce 0.626 | grp 0.003] | Train Acc: 0.9363, Val Acc: 0.5417, Val G-Acc: 0.7778 | Train AUC: 0.9986, Val AUC: 0.8903, Val PR-AUC: 0.6367 | Val F1@0.5: 0.1840 | Val F1*(thr=0.329): 0.6304, Prec*: 0.5843, Rec*: 0.6844 | 标定: ret -0.05 | bil +0.18
+2026-11-18 11:52:40,770 - INFO - Epoch 090 | Loss: 1.2267 [fam 0.354 | link 0.228 | rank 0.069 | nce 0.572 | grp 0.004] | Train Acc: 0.9522, Val Acc: 0.5556, Val G-Acc: 0.8056 | Train AUC: 0.9982, Val AUC: 0.8987, Val PR-AUC: 0.6517 | Val F1@0.5: 0.1955 | Val F1*(thr=0.304): 0.6433, Prec*: 0.5966, Rec*: 0.6980 | 标定: ret -0.05 | bil +0.19
+2026-11-18 11:52:40,916 - INFO -   -> 保存最佳模型 (Val PR-AUC = 0.6517, Val F1* = 0.6433 @ thr 0.304)
+2026-11-18 11:52:46,357 - INFO - Epoch 095 | Loss: 1.1172 [fam 0.310 | link 0.218 | rank 0.059 | nce 0.528 | grp 0.003] | Train Acc: 0.9841, Val Acc: 0.6111, Val G-Acc: 0.7639 | Train AUC: 0.9980, Val AUC: 0.8896, Val PR-AUC: 0.6367 | Val F1@0.5: 0.1935 | Val F1*(thr=0.301): 0.6125, Prec*: 0.5277, Rec*: 0.7299 | 标定: ret -0.06 | bil +0.19
+2026-11-18 11:52:51,769 - INFO - Epoch 100 | Loss: 1.0651 [fam 0.269 | link 0.226 | rank 0.065 | nce 0.501 | grp 0.004] | Train Acc: 1.0000, Val Acc: 0.6111, Val G-Acc: 0.7639 | Train AUC: 0.9985, Val AUC: 0.8920, Val PR-AUC: 0.6375 | Val F1@0.5: 0.1723 | Val F1*(thr=0.309): 0.6267, Prec*: 0.5653, Rec*: 0.7031 | 标定: ret -0.06 | bil +0.20
+2026-11-18 11:52:52,199 - INFO -   [全候选/val] AP宏 0.1061 | AP加权 0.1571 | R@50 0.093 | Hits@10 0.378 | MRR 0.015
+2026-11-18 11:52:58,534 - INFO - Epoch 105 | Loss: 1.0359 [fam 0.235 | link 0.218 | rank 0.065 | nce 0.509 | grp 0.008] | Train Acc: 1.0000, Val Acc: 0.6528, Val G-Acc: 0.7917 | Train AUC: 0.9990, Val AUC: 0.8911, Val PR-AUC: 0.6468 | Val F1@0.5: 0.1801 | Val F1*(thr=0.305): 0.6253, Prec*: 0.5657, Rec*: 0.6990 | 标定: ret -0.06 | bil +0.20
+2026-11-18 11:53:03,954 - INFO - Epoch 110 | Loss: 1.0298 [fam 0.207 | link 0.214 | rank 0.061 | nce 0.543 | grp 0.005] | Train Acc: 1.0000, Val Acc: 0.6250, Val G-Acc: 0.7778 | Train AUC: 0.9988, Val AUC: 0.8886, Val PR-AUC: 0.6281 | Val F1@0.5: 0.1358 | Val F1*(thr=0.318): 0.6170, Prec*: 0.5584, Rec*: 0.6893 | 标定: ret -0.07 | bil +0.21
+2026-11-18 11:53:09,371 - INFO - Epoch 115 | Loss: 1.0213 [fam 0.178 | link 0.219 | rank 0.067 | nce 0.552 | grp 0.005] | Train Acc: 1.0000, Val Acc: 0.6667, Val G-Acc: 0.7917 | Train AUC: 0.9995, Val AUC: 0.8934, Val PR-AUC: 0.6383 | Val F1@0.5: 0.1292 | Val F1*(thr=0.304): 0.6268, Prec*: 0.5673, Rec*: 0.7003 | 标定: ret -0.07 | bil +0.21
+2026-11-18 11:53:14,821 - INFO - Epoch 120 | Loss: 0.9568 [fam 0.162 | link 0.208 | rank 0.056 | nce 0.517 | grp 0.013] | Train Acc: 1.0000, Val Acc: 0.6528, Val G-Acc: 0.7500 | Train AUC: 0.9989, Val AUC: 0.8944, Val PR-AUC: 0.6429 | Val F1@0.5: 0.1725 | Val F1*(thr=0.300): 0.6255, Prec*: 0.5626, Rec*: 0.7042 | 标定: ret -0.07 | bil +0.22
+2026-11-18 11:53:20,223 - INFO - Epoch 125 | Loss: 0.9648 [fam 0.142 | link 0.210 | rank 0.061 | nce 0.544 | grp 0.007] | Train Acc: 1.0000, Val Acc: 0.6528, Val G-Acc: 0.7917 | Train AUC: 0.9990, Val AUC: 0.8907, Val PR-AUC: 0.6424 | Val F1@0.5: 0.1856 | Val F1*(thr=0.309): 0.6245, Prec*: 0.5721, Rec*: 0.6873 | 标定: ret -0.07 | bil +0.23
+2026-11-18 11:53:20,659 - INFO -   [全候选/val] AP宏 0.1208 | AP加权 0.1663 | R@50 0.095 | Hits@10 0.356 | MRR 0.017
+2026-11-18 11:53:26,161 - INFO - Epoch 130 | Loss: 0.9136 [fam 0.124 | link 0.201 | rank 0.053 | nce 0.535 | grp 0.001] | Train Acc: 1.0000, Val Acc: 0.6806, Val G-Acc: 0.7778 | Train AUC: 0.9988, Val AUC: 0.8907, Val PR-AUC: 0.6490 | Val F1@0.5: 0.1517 | Val F1*(thr=0.294): 0.6280, Prec*: 0.5976, Rec*: 0.6617 | 标定: ret -0.08 | bil +0.23
+2026-11-18 11:53:32,443 - INFO - Epoch 135 | Loss: 0.8814 [fam 0.117 | link 0.204 | rank 0.056 | nce 0.497 | grp 0.007] | Train Acc: 1.0000, Val Acc: 0.6667, Val G-Acc: 0.7639 | Train AUC: 0.9990, Val AUC: 0.8852, Val PR-AUC: 0.6285 | Val F1@0.5: 0.1882 | Val F1*(thr=0.295): 0.6131, Prec*: 0.5531, Rec*: 0.6877 | 标定: ret -0.08 | bil +0.24
+2026-11-18 11:53:37,841 - INFO - Epoch 140 | Loss: 0.9590 [fam 0.105 | link 0.211 | rank 0.067 | nce 0.571 | grp 0.006] | Train Acc: 1.0000, Val Acc: 0.6944, Val G-Acc: 0.7778 | Train AUC: 0.9989, Val AUC: 0.8886, Val PR-AUC: 0.6324 | Val F1@0.5: 0.1591 | Val F1*(thr=0.306): 0.6158, Prec*: 0.5667, Rec*: 0.6743 | 标定: ret -0.08 | bil +0.24
+2026-11-18 11:53:43,287 - INFO - Epoch 145 | Loss: 0.8061 [fam 0.089 | link 0.190 | rank 0.052 | nce 0.473 | grp 0.002] | Train Acc: 1.0000, Val Acc: 0.6944, Val G-Acc: 0.7778 | Train AUC: 0.9993, Val AUC: 0.8900, Val PR-AUC: 0.6449 | Val F1@0.5: 0.0793 | Val F1*(thr=0.291): 0.6289, Prec*: 0.5748, Rec*: 0.6943 | 标定: ret -0.08 | bil +0.25
+2026-11-18 11:53:48,730 - INFO - Epoch 150 | Loss: 0.8331 [fam 0.084 | link 0.192 | rank 0.053 | nce 0.502 | grp 0.002] | Train Acc: 1.0000, Val Acc: 0.6806, Val G-Acc: 0.7917 | Train AUC: 0.9993, Val AUC: 0.8900, Val PR-AUC: 0.6424 | Val F1@0.5: 0.1942 | Val F1*(thr=0.290): 0.6191, Prec*: 0.5502, Rec*: 0.7077 | 标定: ret -0.09 | bil +0.25
+2026-11-18 11:53:49,157 - INFO -   [全候选/val] AP宏 0.1072 | AP加权 0.1631 | R@50 0.096 | Hits@10 0.400 | MRR 0.016
+2026-11-18 11:53:54,627 - INFO - Epoch 155 | Loss: 0.8527 [fam 0.081 | link 0.192 | rank 0.054 | nce 0.521 | grp 0.005] | Train Acc: 1.0000, Val Acc: 0.6389, Val G-Acc: 0.8194 | Train AUC: 0.9991, Val AUC: 0.8906, Val PR-AUC: 0.6366 | Val F1@0.5: 0.2455 | Val F1*(thr=0.296): 0.6224, Prec*: 0.5654, Rec*: 0.6922 | 标定: ret -0.09 | bil +0.26
+2026-11-18 11:54:00,128 - INFO - Epoch 160 | Loss: 0.7444 [fam 0.071 | link 0.185 | rank 0.048 | nce 0.440 | grp 0.001] | Train Acc: 1.0000, Val Acc: 0.7083, Val G-Acc: 0.8056 | Train AUC: 0.9994, Val AUC: 0.8857, Val PR-AUC: 0.6326 | Val F1@0.5: 0.1803 | Val F1*(thr=0.281): 0.6131, Prec*: 0.5484, Rec*: 0.6951 | 标定: ret -0.09 | bil +0.26
+2026-11-18 11:54:06,493 - INFO - Epoch 165 | Loss: 0.7843 [fam 0.072 | link 0.183 | rank 0.047 | nce 0.475 | grp 0.008] | Train Acc: 1.0000, Val Acc: 0.7083, Val G-Acc: 0.7639 | Train AUC: 0.9994, Val AUC: 0.8877, Val PR-AUC: 0.6405 | Val F1@0.5: 0.1960 | Val F1*(thr=0.279): 0.6171, Prec*: 0.5535, Rec*: 0.6970 | 标定: ret -0.09 | bil +0.27
+2026-11-18 11:54:12,024 - INFO - Epoch 170 | Loss: 0.7565 [fam 0.061 | link 0.187 | rank 0.051 | nce 0.454 | grp 0.004] | Train Acc: 1.0000, Val Acc: 0.6806, Val G-Acc: 0.7917 | Train AUC: 0.9992, Val AUC: 0.8936, Val PR-AUC: 0.6488 | Val F1@0.5: 0.1708 | Val F1*(thr=0.279): 0.6280, Prec*: 0.5678, Rec*: 0.7025 | 标定: ret -0.09 | bil +0.27
+2026-11-18 11:54:17,464 - INFO - Epoch 175 | Loss: 0.7920 [fam 0.062 | link 0.187 | rank 0.051 | nce 0.485 | grp 0.007] | Train Acc: 1.0000, Val Acc: 0.7083, Val G-Acc: 0.7917 | Train AUC: 0.9994, Val AUC: 0.8845, Val PR-AUC: 0.6317 | Val F1@0.5: 0.0837 | Val F1*(thr=0.264): 0.6178, Prec*: 0.5603, Rec*: 0.6885 | 标定: ret -0.10 | bil +0.27
+2026-11-18 11:54:17,883 - INFO -   [全候选/val] AP宏 0.1219 | AP加权 0.1572 | R@50 0.104 | Hits@10 0.400 | MRR 0.016
+2026-11-18 11:54:23,356 - INFO - Epoch 180 | Loss: 0.7531 [fam 0.053 | link 0.184 | rank 0.052 | nce 0.461 | grp 0.003] | Train Acc: 1.0000, Val Acc: 0.6806, Val G-Acc: 0.7778 | Train AUC: 0.9996, Val AUC: 0.8852, Val PR-AUC: 0.6307 | Val F1@0.5: 0.1054 | Val F1*(thr=0.270): 0.6072, Prec*: 0.5407, Rec*: 0.6924 | 标定: ret -0.10 | bil +0.28
+2026-11-18 11:54:28,982 - INFO - Epoch 185 | Loss: 0.7140 [fam 0.052 | link 0.174 | rank 0.045 | nce 0.436 | grp 0.006] | Train Acc: 1.0000, Val Acc: 0.6806, Val G-Acc: 0.7639 | Train AUC: 0.9992, Val AUC: 0.8882, Val PR-AUC: 0.6409 | Val F1@0.5: 0.2126 | Val F1*(thr=0.274): 0.6150, Prec*: 0.5664, Rec*: 0.6726 | 标定: ret -0.10 | bil +0.28
+2026-11-18 11:54:35,437 - INFO - Epoch 190 | Loss: 0.6992 [fam 0.053 | link 0.173 | rank 0.043 | nce 0.427 | grp 0.004] | Train Acc: 1.0000, Val Acc: 0.6806, Val G-Acc: 0.7917 | Train AUC: 0.9995, Val AUC: 0.8904, Val PR-AUC: 0.6475 | Val F1@0.5: 0.2480 | Val F1*(thr=0.260): 0.6169, Prec*: 0.5393, Rec*: 0.7206 | 标定: ret -0.10 | bil +0.29
+2026-11-18 11:54:35,439 - INFO - Early stopping at epoch 190
+2026-11-18 11:54:35,440 - INFO - 训练完成，最佳验证集 PR-AUC: 0.6517
+2026-11-18 11:54:35,612 - INFO - 阈值校准: val 最优 F1 = 0.6433 @ 阈值 0.3040
+2026-11-18 11:54:35,718 - INFO - 最终测试集性能: Link AUC = 0.8726, PR-AUC = 0.6431, Link F1 = 0.5630（阈值 0.3040，由 val 校准）, Link Acc = 0.8534, Precision = 0.5594, Recall = 0.5667
+2026-11-18 11:54:35,720 - INFO - 参考上界: test 自身最优阈值 F1 = 0.5731 @ 0.2332（阈值已接触测试数据，仅用于诊断阈值漂移，不作为正式指标）
+2026-11-18 11:54:35,721 - INFO - ==== 全候选排序评估（未标注位点按负例，绝对值偏保守，用于相对比较）====
+2026-11-18 11:54:36,152 - INFO - [全候选/val] 激酶 90/90 | 正边 2935 | 候选位点 11123
+2026-11-18 11:54:36,153 - INFO - [全候选/val] AP: 宏平均 0.1020 | 按正边加权 0.1587 | 池化 0.0714
+2026-11-18 11:54:36,153 - INFO - [全候选/val] Recall(加权/宏) @10 0.033(宏 0.122) / @20 0.051(宏 0.154) / @50 0.092(宏 0.209) / @100 0.135(宏 0.236) | MRR 池化 0.0148/加权 0.0148/宏 0.0531 | 正例池化中位秩 636
+2026-11-18 11:54:36,154 - INFO - [全候选/val] Hits@K（激酶命中率）@1 0.111 / @10 0.422 / @20 0.489
+2026-11-18 11:54:36,155 - INFO - [全候选/val] 分层 n_pos=1-5: 激酶 41, 正边 98, AP 宏 0.0868/加权 0.0680, Recall@50 加权 0.2245
+2026-11-18 11:54:36,156 - INFO - [全候选/val] 分层 n_pos=6-20: 激酶 29, 正边 302, AP 宏 0.1067/加权 0.0981, Recall@50 加权 0.2219
+2026-11-18 11:54:36,157 - INFO - [全候选/val] 分层 n_pos=21-50: 激酶 4, 正边 140, AP 宏 0.0905/加权 0.0884, Recall@50 加权 0.1786
+2026-11-18 11:54:36,158 - INFO - [全候选/val] 分层 n_pos=>50: 激酶 16, 正边 2395, AP 宏 0.1355/加权 0.1741, Recall@50 加权 0.0656
+2026-11-18 11:54:36,165 - INFO - [全候选/val] 家族拖累 Top3（按加权 AP）: BRD=0.000(n_pos=1), MAST=0.001(n_pos=1), NKF4=0.001(n_pos=1)
+2026-11-18 11:54:36,396 - INFO - [全候选/test] 激酶 46/46 | 正边 1680 | 候选位点 11123
+2026-11-18 11:54:36,397 - INFO - [全候选/test] AP: 宏平均 0.0765 | 按正边加权 0.3028 | 池化 0.0971
+2026-11-18 11:54:36,399 - INFO - [全候选/test] Recall(加权/宏) @10 0.029(宏 0.062) / @20 0.052(宏 0.116) / @50 0.098(宏 0.164) / @100 0.153(宏 0.244) | MRR 池化 0.0149/加权 0.0149/宏 0.0266 | 正例池化中位秩 736
+2026-11-18 11:54:36,400 - INFO - [全候选/test] Hits@K（激酶命中率）@1 0.130 / @10 0.326 / @20 0.391
+2026-11-18 11:54:36,403 - INFO - [全候选/test] 分层 n_pos=1-5: 激酶 20, 正边 45, AP 宏 0.0290/加权 0.0385, Recall@50 加权 0.2000
+2026-11-18 11:54:36,404 - INFO - [全候选/test] 分层 n_pos=6-20: 激酶 15, 正边 150, AP 宏 0.0953/加权 0.1184, Recall@50 加权 0.2333
+2026-11-18 11:54:36,406 - INFO - [全候选/test] 分层 n_pos=21-50: 激酶 4, 正边 136, AP 宏 0.0811/加权 0.0594, Recall@50 加权 0.1176
+2026-11-18 11:54:36,407 - INFO - [全候选/test] 分层 n_pos=>50: 激酶 7, 正边 1349, AP 宏 0.1689/加权 0.3567, Recall@50 加权 0.0778
+2026-11-18 11:54:36,411 - INFO - [全候选/test] 家族拖累 Top3（按加权 AP）: TAF1=0.000(n_pos=6), Alpha=0.001(n_pos=5), CDK=0.001(n_pos=1)
+2026-11-18 11:54:36,413 - INFO - 全候选汇总: test Macro-AP = 0.0765, 加权AP = 0.3028, 池化AP = 0.0971, MRR = 0.0149, 正例中位秩 = 736
