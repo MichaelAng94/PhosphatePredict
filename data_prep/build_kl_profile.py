@@ -4,11 +4,11 @@
 用 Kinase Library 的逐激酶 PSSM 给图内全部 S/T 位点打分，构建"激酶×位点"先验矩阵，
 供训练脚本作为 KL motif 先验注入（model.kl_profile，kl_gate 软开关，见 docs/kinase_library_plan.md）。
 
-输入:
-  --pssm-csv    origin_data/kinase_library/pssm_scaled.csv（extract_kl_pssm.py 产出）
-  --kinase-map  origin_data/kinase_library_kinase_map.csv（kl_name -> 图节点名；model 空 = 丢弃）
-  --graph       带 window 的异构图 .pt
-  --out         输出 npy [num_kinase, num_site] float32
+输入（路径已写死在下方常量，直接运行即可，无需传参）:
+  PSSM_CSV      origin_data/kinase_library/pssm_scaled.csv（extract_kl_pssm.py 产出）
+  KINASE_MAP    origin_data/kinase_library_kinase_map.csv（kl_name -> 图节点名；model 空 = 丢弃）
+  GRAPH_PATH    带 window 的异构图 .pt
+  OUT_NPY       输出 npy [num_kinase, num_site] float32
 
 打分与官方 kinase-library 包（TheKinaseLibrary/kinase-library）一致:
   位置 -5..-1、+1..+4（ser_thr_pos），31-mer 窗口中心不计入乘积，
@@ -20,21 +20,23 @@
 训练时 gate×0 不贡献，无需 mask。输出与运行环境无关（无随机性、只依赖图与 CSV）。
 
 用法:
-    python3 data_prep/build_kl_profile.py \
-        --pssm-csv origin_data/kinase_library/pssm_scaled.csv \
-        --kinase-map origin_data/kinase_library_kinase_map.csv \
-        --graph origin_data/joint_hetero_graph_motif.pt \
-        --out origin_data/kinase_library_scores.npy
+    python3 data_prep/build_kl_profile.py
 """
 
-import argparse
 import logging
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import torch
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PSSM_CSV = PROJECT_ROOT / 'origin_data/kinase_library/pssm_scaled.csv'
+KINASE_MAP = PROJECT_ROOT / 'origin_data/kinase_library_kinase_map.csv'
+GRAPH_PATH = PROJECT_ROOT / 'origin_data/joint_hetero_graph_motif.pt'
+OUT_NPY = PROJECT_ROOT / 'origin_data/kinase_library_scores.npy'
 
 # 窗口编码与 data_prep/add_motif_features.py 一致: 0 = 填充/非标准残基, 1..20 = 下表
 AA_ORDER = 'ACDEFGHIKLMNPQRSTVWY'
@@ -88,15 +90,7 @@ def score_sites(log2m_k, log_fav_center, window_codes, codes_valid):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--pssm-csv', required=True, help='extract_kl_pssm.py 产出的 PSSM CSV')
-    parser.add_argument('--kinase-map', required=True, help='KL 激酶名 -> 图节点名映射表')
-    parser.add_argument('--graph', required=True, help='带 window 的异构图 .pt')
-    parser.add_argument('--out', required=True, help='输出 npy 路径')
-    args = parser.parse_args()
-
-    data = torch.load(args.graph, map_location='cpu', weights_only=False)
+    data = torch.load(str(GRAPH_PATH), map_location='cpu', weights_only=False)
     kinase_names = list(data['kinase'].node_names)
     site_names = list(data['site'].node_names)
     num_kinase, num_site = len(kinase_names), len(site_names)
@@ -120,8 +114,8 @@ def main():
         logging.info(f"{n_partial} 个位点的 9 位置里有缺失（按官方做法跳过该位置）")
 
     # 3. PSSM 与激酶映射
-    kl_kinases, log2m, log_s0, log_t0 = load_pssm(args.pssm_csv)
-    mapping, dropped = load_kinase_map(args.kinase_map)
+    kl_kinases, log2m, log_s0, log_t0 = load_pssm(PSSM_CSV)
+    mapping, dropped = load_kinase_map(KINASE_MAP)
     logging.info(f"PSSM: {len(kl_kinases)} 个激酶 | 映射表 {len(mapping)} 条（丢弃 {len(dropped)}）: {dropped}")
     node_to_idx = {n: i for i, n in enumerate(kinase_names)}
     used = {}                                   # 图节点名 -> kl_name（重名冲突检查）
@@ -133,8 +127,6 @@ def main():
             logging.warning(f"两个 KL 名映射到同一节点 {node}: {used[node]} 与 {kl}，仅保留 {used[node]}")
             continue
         used[node] = kl
-    if kl_kinases != sorted(kl_kinases, key=str):
-        pass
     kl_row = {kl: i for i, kl in enumerate(kl_kinases)}
 
     # 4. 逐激酶打分 + 激酶内百分位（参照系 = 全部可打分位点）
@@ -158,9 +150,9 @@ def main():
                   + (f"（{log_fav_missing} 个因 S0/T0 非正跳过）" if log_fav_missing else ""))
 
     # 5. 落盘与统计
-    np.save(args.out, profile)
+    np.save(str(OUT_NPY), profile)
     covered_sites = profile != 0
-    logging.info(f"输出 {args.out}: 形状 {profile.shape}，非零 {int(covered_sites.sum())} 项"
+    logging.info(f"输出 {OUT_NPY}: 形状 {profile.shape}，非零 {int(covered_sites.sum())} 项"
                  f"（{int(covered_sites.any(axis=0).sum())}/{num_site} 个位点被至少一个激酶覆盖）")
     fam = sum(1 for n in kinase_names if str(n).startswith('FAMILY_'))
     logging.info(f"图内实激酶 {num_kinase - fam} 个，KL 覆盖 {n_used} 个 | 参照位点集 {len(scorable)} 个")
