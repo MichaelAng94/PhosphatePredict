@@ -316,7 +316,7 @@ def main():
     df['kinase'] = df['kinase_idx'].map({i: n for i, n in enumerate(kinase_names)})
     df['in_train'] = [(k, s) in train_edge_set for k, s in zip(df['kinase_idx'], df['site_idx'])]
     df['layer'] = df['kinase_idx'].map(lambda i: kinase_layer.get(i, 'none'))
-    log.info(f"正样本 {int((df.label == 1).sum())} 条，其中命中训练边 {int((df.in_train & (df.label == 1)).sum()))} 条")
+    log.info(f"正样本 {int((df.label == 1).sum())} 条，其中命中训练边 {int((df.in_train & (df.label == 1)).sum())} 条")
 
     pos, neg = df[df.label == 1], df[df.label == 0]
     neg_by_site = {s: g['pred'].to_numpy() for s, g in neg.groupby('site_idx')}
