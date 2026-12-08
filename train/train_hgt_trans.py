@@ -101,6 +101,11 @@ RETRIEVAL_NEG_MAX = 0.15          # 负样本反污染阈值：raw 谱值超此�
 # （ESM 相似 ≠ 底物相似——孤立/非典型激酶的错误先验比无先验更糟，如 TAF1/RON）
 RETRIEVAL_CONF_CENTER = 0.85      # 置信度中心（top1 相似度等于此值时 conf=0.5）
 RETRIEVAL_CONF_TEMP = 0.04        # 置信度温度（越小开关越陡）
+# ---- KL motif 先验（docs/kinase_library_plan.md）----
+# Kinase Library（Johnson et al. 2023）逐激酶 PSSM 对图内 S/T 位点的中心化百分位
+# [num_kinase, num_site]，data_prep/build_kl_profile.py 产出。非参数直通道注入（同 R1），
+# kl_gate 初始 0 → 训练起点与无 KL 完全等价；文件缺失时跳过（记 WARNING，等价无 KL 基线）。
+KL_SCORES_PATH = str(PROJECT_ROOT / "origin_data/kinase_library_scores.npy")
 # ---- A1 全候选排序评估（方向 A）----
 # 随机 1:5 负采样下的 PR-AUC 只反映"能否区分少量随机负样本"；
 # 全候选排序把每个激酶放到全部位点上排序，直接对应真实候选空间的可发现性。
@@ -209,7 +214,7 @@ def attach_file_logging(tag):
 # 注意 logit_scale 不在此列：它初值已是合理温度，只需微调；若也放大 lr 会一路
 # 冲到 clamp 上限，cosine×30 让 softmax 近似 one-hot、NCE 梯度归零，静默失效。
 CALIB_PARAM_NAMES = ('prior_weight', 'retrieval_gate',
-                     'bilinear_gate', 'score_bias')
+                     'bilinear_gate', 'score_bias', 'kl_gate')
 
 
 def build_optimizer(model, lr, gate_lr, weight_decay):
@@ -239,6 +244,8 @@ def calib_snapshot(model):
         'ret_gate': float(model.retrieval_gate),
         'bil_gate': (float(model.bilinear_gate)
                      if hasattr(model, 'bilinear_gate') else ''),
+        'kl_gate': (float(model.kl_gate)
+                    if hasattr(model, 'kl_gate') else ''),
     }
     return snap
 
@@ -253,6 +260,8 @@ def format_calib(model):
     parts.append(f"ret {snap['ret_gate']:+.2f}")
     if snap['bil_gate'] != '':
         parts.append(f"bil {snap['bil_gate']:+.2f}")
+    if snap.get('kl_gate', '') != '':
+        parts.append(f"kl {snap['kl_gate']:+.2f}")
     return ' | '.join(parts)
 
 
@@ -1314,6 +1323,15 @@ def main():
     # R1: 非参数静态谱矩阵注入（普通张量属性，不进 state_dict；
     # eval_checkpoint 需同样注入才能复现协议）。
     model.retrieval_profile = retrieval_log.to(DEVICE) if retrieval_log is not None else None
+    # KL: 逐激酶 PSSM 先验注入（非参数张量，不进 state_dict；compare_with_ksa.py /
+    # eval_checkpoint.py 复现协议时需同样注入）。文件缺失则跳过，训练照常（无 KL 基线）
+    if os.path.exists(KL_SCORES_PATH):
+        kl_profile = torch.from_numpy(np.load(KL_SCORES_PATH)).float().to(DEVICE)
+        model.kl_profile = kl_profile
+        logging.info(f"KL 先验注入: 形状 {tuple(kl_profile.shape)}，"
+                     f"覆盖 {int((kl_profile != 0).any(dim=1).sum())} 个激酶行")
+    else:
+        logging.warning(f"KL 分数文件不存在，按无 KL 先验训练: {KL_SCORES_PATH}")
 
     # 6. 损失函数与优化器
     criterion_class = nn.CrossEntropyLoss(ignore_index=-1)

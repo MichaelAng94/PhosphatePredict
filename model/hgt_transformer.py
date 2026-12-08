@@ -204,6 +204,14 @@ class HGTTransformer(nn.Module):
         self.retrieval_gate = nn.Parameter(torch.tensor(0.0))
         self.retrieval_profile = None
 
+        # KL motif 先验（docs/kinase_library_plan.md）：Kinase Library 逐激酶 PSSM 对图内
+        # S/T 位点的中心化百分位 [num_kinase, num_site]，非参数张量（训练脚本从
+        # origin_data/kinase_library_scores.npy 注入，不进 state_dict，checkpoint 只保存
+        # kl_gate 标量）；gate 初始 0 → 训练起点与无 KL 完全等价，信任度由梯度自学。
+        # 未覆盖处（Y 位点、KL 外激酶、家族节点）为 0，gate×0 不贡献，无需 mask
+        self.kl_gate = nn.Parameter(torch.tensor(0.0))
+        self.kl_profile = None
+
         # A1 家族原型先验分支：family_prototypes 第 f 行 = 家族 f 的 motif 偏好向量。
         # 参数全家族共享（C×H，无逐激酶自由度），结构上无法记忆单个激酶；
         # prior_weight 为先验融合权重，初始 0 → 训练起点与原模型完全等价，信任程度由梯度自学
@@ -254,6 +262,9 @@ class HGTTransformer(nn.Module):
         # 非参数直通道（无学习自由度，无过拟合面），gate 软开关控制信任度
         if self.retrieval_profile is not None:
             out = out + self.retrieval_gate * self.retrieval_profile[k_idx, s_idx]
+        # KL: 逐激酶 PSSM 打分的中心化百分位，直通道 + 软开关（与 R1 同款非参数注入）
+        if self.kl_profile is not None:
+            out = out + self.kl_gate * self.kl_profile[k_idx, s_idx]
         return out
 
     def predict_interaction(self, kinase_emb: torch.Tensor, site_emb: torch.Tensor,

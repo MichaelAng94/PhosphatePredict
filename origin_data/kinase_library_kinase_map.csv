@@ -1,0 +1,304 @@
+kl_name,model,method,note
+AAK1,AAK1,direct,
+ACVR2A,,not_in_graph,
+ACVR2B,,not_in_graph,
+AKT1,AKT1,direct,
+AKT2,AKT2,direct,
+AKT3,AKT3,direct,
+ALK2,,not_in_graph,
+ALK4,ACVR1B,alias,别名表 canonical_sym: ALK4->ACVR1B
+ALPHAK3,,not_in_graph,
+AMPKA1,PRKAA1,alias,别名表 canonical_sym: AMPKA1->PRKAA1
+AMPKA2,PRKAA2,alias,别名表 canonical_sym: AMPKA2->PRKAA2
+ANKRD3,,not_in_graph,
+ASK1,MAP3K5,alias,别名表 canonical_sym: ASK1->MAP3K5
+ATM,ATM,direct,
+ATR,ATR,direct,
+AURA,AURKA,alias,别名表 canonical_sym: AURA->AURKA
+AURB,AURKB,alias,别名表 canonical_sym: AURB->AURKB
+AURC,AURKC,alias,别名表 canonical_sym: AURC->AURKC
+BCKDK,BCKDK,direct,
+BIKE,,not_in_graph,
+BMPR1A,,not_in_graph,
+BMPR1B,BMPR1B,direct,
+BMPR2,,not_in_graph,
+BRAF,BRAF,direct,
+BRSK1,BRSK1,direct,
+BRSK2,BRSK2,direct,
+BUB1,BUB1,direct,
+CAMK1A,CAMK1,alias,别名表 canonical: CAMK1A->CAMK1
+CAMK1B,PNCK,alias,别名表 canonical_sym: CAMK1B->PNCK
+CAMK1D,,not_in_graph,
+CAMK1G,CAMK1G,direct,
+CAMK2A,CAMK2A,direct,
+CAMK2B,CAMK2B,direct,
+CAMK2D,CAMK2D,direct,
+CAMK2G,CAMK2G,direct,
+CAMK4,CAMK4,direct,
+CAMKK1,CAMKK1,direct,
+CAMKK2,CAMKK2,direct,
+CAMLCK,MYLK3,alias,别名表 canonical_sym: CAMLCK->MYLK3
+CDC7,CDC7,direct,
+CDK1,CDK1,direct,
+CDK10,CDK10,direct,
+CDK12,CDK12,direct,
+CDK13,CDK13,direct,
+CDK14,CDK14,direct,
+CDK16,CDK16,direct,
+CDK17,,not_in_graph,
+CDK18,,not_in_graph,
+CDK19,CDK19,direct,
+CDK2,CDK2,direct,
+CDK3,CDK3,direct,
+CDK4,CDK4,direct,
+CDK5,CDK5,direct,
+CDK6,CDK6,direct,
+CDK7,CDK7,direct,
+CDK8,CDK8,direct,
+CDK9,CDK9,direct,
+CDKL1,,not_in_graph,
+CDKL5,CDKL5,direct,
+CHAK1,TRPM7,alias,别名表 canonical_sym: CHAK1->TRPM7
+CHAK2,TRPM6,alias,别名表 canonical_sym: CHAK2->TRPM6
+CHK1,CHEK1,alias,别名表 canonical_sym: CHK1->CHEK1
+CHK2,CHEK2,alias,别名表 canonical_sym: CHK2->CHEK2
+CK1A,CSNK1A1,alias,别名表 canonical_sym: CK1A->CSNK1A1
+CK1A2,CSNK1A1L,alias,别名表 canonical: CK1A2->CSNK1A1L
+CK1D,CSNK1D,alias,别名表 canonical: CK1D->CSNK1D
+CK1E,CSNK1E,alias,别名表 canonical: CK1E->CSNK1E
+CK1G1,CSNK1G1,alias,别名表 canonical: CK1G1->CSNK1G1
+CK1G2,CSNK1G2,alias,别名表 canonical_sym: CK1G2->CSNK1G2
+CK1G3,,not_in_graph,
+CK2A1,CSNK2A1,alias,别名表 canonical: CK2A1->CSNK2A1
+CK2A2,CSNK2A2,alias,别名表 canonical: CK2A2->CSNK2A2
+CLK1,CLK1,direct,
+CLK2,CLK2,direct,
+CLK3,,not_in_graph,
+CLK4,CLK4,direct,
+COT,MAP3K8,alias,别名表 canonical_sym: COT->MAP3K8
+CRIK,CIT,alias,别名表 canonical_sym: CRIK->CIT
+DAPK1,DAPK1,direct,
+DAPK2,DAPK2,direct,
+DAPK3,DAPK3,direct,
+DCAMKL1,DCLK1,alias,别名表 canonical_sym: DCAMKL1->DCLK1
+DCAMKL2,,not_in_graph,
+DLK,MAP3K12,alias,别名表 canonical_sym: DLK->MAP3K12
+DMPK1,DMPK,alias,别名表 canonical: DMPK1->DMPK
+DNAPK,PRKDC,alias,别名表 canonical_sym: DNAPK->PRKDC
+DRAK1,STK17A,alias,别名表 canonical_sym: DRAK1->STK17A
+DSTYK,,not_in_graph,
+DYRK1A,DYRK1A,direct,
+DYRK1B,DYRK1B,direct,
+DYRK2,DYRK2,direct,
+DYRK3,DYRK3,direct,
+DYRK4,,not_in_graph,
+EEF2K,EEF2K,direct,
+ERK1,MAPK3,alias,别名表 canonical_sym: ERK1->MAPK3
+ERK2,MAPK1,alias,别名表 canonical_sym: ERK2->MAPK1
+ERK5,MAPK7,alias,别名表 canonical_sym: ERK5->MAPK7
+ERK7,MAPK15,alias,别名表 canonical_sym: ERK7->MAPK15
+FAM20C,FAM20C,direct,
+GAK,GAK,direct,
+GCK,MAP4K2,alias,别名表 canonical: GCK->MAP4K2
+GCN2,EIF2AK4,alias,别名表 canonical_sym: GCN2->EIF2AK4
+GRK1,GRK1,direct,
+GRK2,GRK2,direct,
+GRK3,GRK3,direct,
+GRK4,GRK4,direct,
+GRK5,GRK5,direct,
+GRK6,GRK6,direct,
+GRK7,GRK7,direct,
+GSK3A,GSK3A,direct,
+GSK3B,GSK3B,direct,
+HASPIN,HASPIN,direct,
+HGK,MAP4K4,alias,别名表 canonical_sym: HGK->MAP4K4
+HIPK1,HIPK1,direct,
+HIPK2,HIPK2,direct,
+HIPK3,HIPK3,direct,
+HIPK4,HIPK4,direct,
+HPK1,MAP4K1,alias,别名表 canonical_sym: HPK1->MAP4K1
+HRI,EIF2AK1,alias,别名表 canonical_sym: HRI->EIF2AK1
+HUNK,,not_in_graph,
+ICK,CILK1,alias,别名表 canonical_sym: ICK->CILK1
+IKKA,CHUK,alias,别名表 canonical_sym: IKKA->CHUK
+IKKB,IKBKB,alias,别名表 canonical_sym: IKKB->IKBKB
+IKKE,IKBKE,alias,别名表 canonical_sym: IKKE->IKBKE
+IRAK1,IRAK1,direct,
+IRAK4,IRAK4,direct,
+IRE1,ERN1,alias,别名表 canonical_sym: IRE1->ERN1
+IRE2,,not_in_graph,
+JNK1,MAPK8,alias,别名表 canonical_sym: JNK1->MAPK8
+JNK2,MAPK9,alias,别名表 canonical_sym: JNK2->MAPK9
+JNK3,MAPK10,alias,别名表 canonical_sym: JNK3->MAPK10
+KHS1,MAP4K5,alias,别名表 canonical_sym: KHS1->MAP4K5
+KHS2,MAP4K3,alias,别名表 canonical: KHS2->MAP4K3
+KIS,UHMK1,alias,别名表 canonical_sym: KIS->UHMK1
+LATS1,LATS1,direct,
+LATS2,LATS2,direct,
+LKB1,STK11,alias,别名表 canonical_sym: LKB1->STK11
+LOK,STK10,alias,别名表 canonical_sym: LOK->STK10
+LRRK2,LRRK2,direct,
+MAK,MAK,direct,
+MAP3K15,,not_in_graph,
+MAPKAPK2,MAPKAPK2,direct,
+MAPKAPK3,MAPKAPK3,direct,
+MAPKAPK5,MAPKAPK5,direct,
+MARK1,MARK1,direct,
+MARK2,MARK2,direct,
+MARK3,MARK3,direct,
+MARK4,MARK4,direct,
+MASTL,MASTL,direct,
+MEK1,MAP2K1,alias,别名表 canonical_sym: MEK1->MAP2K1
+MEK2,MAP2K2,alias,别名表 canonical_sym: MEK2->MAP2K2
+MEK5,MAP2K5,alias,别名表 canonical_sym: MEK5->MAP2K5
+MEKK1,MAP3K1,alias,别名表 canonical_sym: MEKK1->MAP3K1
+MEKK2,MAP3K2,alias,别名表 canonical_sym: MEKK2->MAP3K2
+MEKK3,MAP3K3,alias,别名表 canonical_sym: MEKK3->MAP3K3
+MEKK6,MAP3K6,alias,别名表 canonical_sym: MEKK6->MAP3K6
+MELK,MELK,direct,
+MINK,MINK1,alias,别名表 canonical_sym: MINK->MINK1
+MLK1,MAP3K9,alias,别名表 canonical_sym: MLK1->MAP3K9
+MLK2,MAP3K10,alias,别名表 canonical_sym: MLK2->MAP3K10
+MLK3,MAP3K11,alias,别名表 canonical_sym: MLK3->MAP3K11
+MLK4,,not_in_graph,
+MNK1,MKNK1,alias,别名表 canonical_sym: MNK1->MKNK1
+MNK2,MKNK2,alias,别名表 canonical_sym: MNK2->MKNK2
+MOK,,not_in_graph,
+MOS,MOS,direct,
+MPSK1,STK16,alias,别名表 canonical_sym: MPSK1->STK16
+MRCKA,CDC42BPA,alias,别名表 canonical_sym: MRCKA->CDC42BPA
+MRCKB,,not_in_graph,
+MSK1,RPS6KA5,alias,别名表 canonical_sym: MSK1->RPS6KA5
+MSK2,RPS6KA4,alias,别名表 canonical_sym: MSK2->RPS6KA4
+MST1,STK4,alias,别名表 canonical: MST1->STK4
+MST2,STK3,alias,别名表 canonical_sym: MST2->STK3
+MST3,STK24,alias,别名表 canonical_sym: MST3->STK24
+MST4,STK26,alias,别名表 canonical_sym: MST4->STK26
+MTOR,MTOR,direct,
+MYLK4,,not_in_graph,
+MYO3A,MYO3A,direct,
+MYO3B,,not_in_graph,
+NDR1,STK38,alias,别名表 canonical_sym: NDR1->STK38
+NDR2,STK38L,alias,别名表 canonical_sym: NDR2->STK38L
+NEK1,NEK1,direct,
+NEK11,NEK11,direct,
+NEK2,NEK2,direct,
+NEK3,NEK3,direct,
+NEK4,,not_in_graph,
+NEK5,,not_in_graph,
+NEK6,NEK6,direct,
+NEK7,NEK7,direct,
+NEK8,NEK8,direct,
+NEK9,NEK9,direct,
+NIK,MAP3K14,alias,别名表 canonical: NIK->MAP3K14
+NIM1,NIM1K,alias,别名表 canonical_sym: NIM1->NIM1K
+NLK,NLK,direct,
+NUAK1,NUAK1,direct,
+NUAK2,NUAK2,direct,
+OSR1,OXSR1,alias,别名表 canonical: OSR1->OXSR1
+P38A,MAPK14,alias,别名表 canonical: P38A->MAPK14
+P38B,MAPK11,alias,别名表 canonical: P38B->MAPK11
+P38D,MAPK13,alias,别名表 canonical: P38D->MAPK13
+P38G,MAPK12,alias,别名表 canonical: P38G->MAPK12
+P70S6K,RPS6KB1,manual,KinBase 名
+P70S6KB,RPS6KB2,manual,KinBase 名
+P90RSK,,skip,泛称（RSK 家族），不定到单个成员
+PAK1,PAK1,direct,
+PAK2,PAK2,direct,
+PAK3,PAK3,direct,
+PAK4,PAK4,direct,
+PAK5,PAK5,direct,
+PAK6,PAK6,direct,
+PASK,PASK,direct,
+PBK,PBK,direct,
+PDHK1,PDK1,manual,KL PDHK1=丙酮酸脱氢酶激酶1，图节点 PDK1 即该蛋白（底物 PDHA1/PDHB）
+PDHK4,PDK4,manual,KL PDHK4=丙酮酸脱氢酶激酶4，图节点 PDK4
+PDK1,PDPK1,manual,KL PDK1=3-磷酸肌醇依赖的蛋白激酶1（PDPK1），不是图的 PDK1 节点（那是 PDHK1）
+PERK,EIF2AK3,alias,别名表 canonical_sym: PERK->EIF2AK3
+PHKG1,PHKG1,direct,
+PHKG2,PHKG2,direct,
+PIM1,PIM1,direct,
+PIM2,PIM2,direct,
+PIM3,PIM3,direct,
+PINK1,PINK1,direct,
+PKACA,PRKACA,alias,别名表 canonical_sym: PKACA->PRKACA
+PKACB,PRKACB,alias,别名表 canonical_sym: PKACB->PRKACB
+PKACG,,not_in_graph,
+PKCA,PRKCA,alias,别名表 canonical_sym: PKCA->PRKCA
+PKCB,PRKCB,alias,别名表 canonical_sym: PKCB->PRKCB
+PKCD,PRKCD,alias,别名表 canonical: PKCD->PRKCD
+PKCE,PRKCE,alias,别名表 canonical: PKCE->PRKCE
+PKCG,PRKCG,alias,别名表 canonical_sym: PKCG->PRKCG
+PKCH,PRKCH,alias,别名表 canonical: PKCH->PRKCH
+PKCI,PRKCI,alias,别名表 canonical_sym: PKCI->PRKCI
+PKCT,PRKCQ,alias,别名表 canonical: PKCT->PRKCQ
+PKCZ,PRKCZ,alias,别名表 canonical: PKCZ->PRKCZ
+PKG1,PRKG1,alias,别名表 canonical_sym: PKG1->PRKG1
+PKG2,PRKG2,alias,别名表 canonical_sym: PKG2->PRKG2
+PKN1,PKN1,direct,
+PKN2,PKN2,direct,
+PKN3,PKN3,direct,
+PKR,EIF2AK2,alias,别名表 canonical_sym: PKR->EIF2AK2
+PLK1,PLK1,direct,
+PLK2,PLK2,direct,
+PLK3,PLK3,direct,
+PLK4,PLK4,direct,
+PRKD1,PRKD1,direct,
+PRKD2,PRKD2,direct,
+PRKD3,PRKD3,direct,
+PRKX,PRKX,direct,
+PRP4,PRP4K,alias,别名表 canonical_sym: PRP4->PRP4K
+PRPK,TP53RK,alias,别名表 canonical_sym: PRPK->TP53RK
+QIK,SIK2,alias,别名表 canonical_sym: QIK->SIK2
+QSK,SIK3,alias,别名表 canonical_sym: QSK->SIK3
+RAF1,RAF1,direct,
+RIPK1,RIPK1,direct,
+RIPK2,RIPK2,direct,
+RIPK3,RIPK3,direct,
+ROCK1,ROCK1,direct,
+ROCK2,ROCK2,direct,
+RSK2,RPS6KA3,alias,别名表 canonical_sym: RSK2->RPS6KA3
+RSK3,RPS6KA2,alias,别名表 canonical_sym: RSK3->RPS6KA2
+RSK4,,not_in_graph,
+SBK,SBK1,alias,别名表 canonical_sym: SBK->SBK1
+SGK1,SGK1,direct,
+SGK3,SGK3,direct,
+SIK,SIK1,alias,别名表 canonical: SIK->SIK1
+SKMLCK,MYLK2,alias,别名表 canonical_sym: SKMLCK->MYLK2
+SLK,SLK,direct,
+SMG1,SMG1,direct,
+SMMLCK,MYLK,alias,别名表 canonical_sym: SMMLCK->MYLK
+SNRK,,not_in_graph,
+SRPK1,SRPK1,direct,
+SRPK2,SRPK2,direct,
+SRPK3,,not_in_graph,
+SSTK,,skip,泛称（精子特异激酶/TSSK 家族），不定到单个成员
+STK33,,not_in_graph,
+STLK3,STLK3,direct,
+TAK1,MAP3K7,alias,别名表 canonical_sym: TAK1->MAP3K7
+TAO1,TAOK1,alias,别名表 canonical: TAO1->TAOK1
+TAO2,TAOK2,alias,别名表 canonical_sym: TAO2->TAOK2
+TAO3,,not_in_graph,
+TBK1,TBK1,direct,
+TGFBR1,TGFBR1,direct,
+TGFBR2,TGFBR2,direct,
+TLK1,TLK1,direct,
+TLK2,TLK2,direct,
+TNIK,TNIK,direct,
+TSSK1,TSSK1B,alias,别名表 canonical_sym: TSSK1->TSSK1B
+TSSK2,TSSK2,direct,
+TTBK1,TTBK1,direct,
+TTBK2,TTBK2,direct,
+TTK,TTK,direct,
+ULK1,ULK1,direct,
+ULK2,ULK2,direct,
+VRK1,VRK1,direct,
+VRK2,VRK2,direct,
+WNK1,WNK1,direct,
+WNK3,WNK3,direct,
+WNK4,WNK4,direct,
+YANK2,,not_in_graph,
+YANK3,,not_in_graph,
+YSK1,STK25,alias,别名表 canonical_sym: YSK1->STK25
+YSK4,,not_in_graph,
+ZAK,MAP3K20,alias,别名表 canonical_sym: ZAK->MAP3K20

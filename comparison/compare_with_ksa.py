@@ -54,6 +54,9 @@ PAPER_ROWS = [
     ('CoPheeKSA 全特征（论文）', 0.952),
     ('PSSM-only（论文）', 0.907),
 ]
+# KL motif 先验（docs/kinase_library_plan.md）：与训练脚本同款注入，
+# 旧 checkpoint 没有 kl_gate → 保持初始 0，注入后打分不变，新旧 checkpoint 都能评估
+KL_SCORES_PATH = str(PROJECT_ROOT / "origin_data/kinase_library_scores.npy")
 LAYERS = ('test', 'val', 'train')
 WINDOW_AA = 'ACDEFGHIKLMNPQRSTVWY'     # 图上窗口的编码表，0 表示填充或非标准残基
 MER_LEN = 15
@@ -116,6 +119,17 @@ def load_model(ckpt_path, dims, family_group_map, retrieval_log):
     model.eval()
     log.info(f"模型加载: {ckpt_path}")
     return model
+
+
+def load_kl_profile():
+    """读 KL 分数 npy；缺失返回 None（未跑 data_prep/build_kl_profile.py 时按无 KL 评估）。"""
+    if not os.path.exists(KL_SCORES_PATH):
+        log.warning(f"KL 分数文件不存在，跳过 KL 注入: {KL_SCORES_PATH}")
+        return None
+    profile = torch.from_numpy(np.load(KL_SCORES_PATH)).float().to(DEVICE)
+    log.info(f"KL 先验注入: 形状 {tuple(profile.shape)}，"
+             f"覆盖 {int((profile != 0).any(dim=1).sum())} 个激酶行")
+    return profile
 
 
 # ==================== CoPheeKSA 数据映射 ====================
@@ -259,6 +273,7 @@ def main():
     log.info("步骤1: 复现训练协议并加载模型")
     train_data, dims, family_group_map, retrieval_log, split = build_protocol()
     model = load_model(args.ckpt, dims, family_group_map, retrieval_log)
+    model.kl_profile = load_kl_profile()
     train_edge_set = set(map(tuple, split['train'].cpu().t().tolist()))
     kinase_names = list(train_data['kinase'].node_names)
     kinase_to_idx = {n: i for i, n in enumerate(kinase_names)}
