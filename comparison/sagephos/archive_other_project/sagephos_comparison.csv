@@ -1,0 +1,11 @@
+Method,Scenario,AUROC,AUPRC,Source,Acc,FPR
+GPS 6.0,Warm Start,0.82,0.78,SAGEPhos paper,,
+MusiteDeep,Warm Start,0.85,0.81,SAGEPhos paper,,
+DeepPhospho,Warm Start,0.87,0.83,SAGEPhos paper,,
+PSP Motif,Warm Start,0.8,0.76,SAGEPhos paper,,
+NetPhorest,Warm Start,0.79,0.75,SAGEPhos paper,,
+KinDom,Warm Start,0.81,0.77,SAGEPhos paper,,
+SAGEPhos (ESM),Warm Start,0.94,0.92,SAGEPhos paper,,
+HGTTransformer (Ours),Warm Start,0.9885996817361589,0.9453218395145785,Kinase-Diffusion,0.9367014576210185,0.08343830604042948
+HGTTransformer (Ours),Cold (Kinase),0.983860396927273,0.9354680363078406,Kinase-Diffusion,0.921650490701079,0.10672231331047846
+HGTTransformer (Ours),Cold (Substrate),0.9888552193341943,0.941827393919721,Kinase-Diffusion,0.9451818143513252,0.07186961116982811
