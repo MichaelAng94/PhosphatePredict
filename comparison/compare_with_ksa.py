@@ -49,7 +49,7 @@ from train_hgt_trans import (
 from data_prep.edge_levels import apply_train_edges, read_edge_levels, split_edges
 from model.hgt_transformer import HGTTransformer
 
-DEFAULT_CKPT = 'model/best_joint_model_trans_20261207_094033.pt'
+DEFAULT_CKPT = 'model/best_joint_model_trans_20261208_165902.pt'
 PAPER_ROWS = [
     ('CoPheeKSA 全特征（论文）', 0.952),
     ('PSSM-only（论文）', 0.907),
