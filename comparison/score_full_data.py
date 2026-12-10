@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-用定稿 checkpoint 对两份完整数据全量打分。
+用定稿 checkpoint 对三份完整数据全量打分。
 
-数据：CoPheeKSA 正/负样本全表；origin_data/sagephos 三个 CSV 合并。
-全部行参与，不去重、不筛选；映射不上图节点的样本无法打分，只计数。
+数据：CoPheeKSA 正/负样本全表；origin_data/sagephos 三个 CSV 合并；
+      comparison/darkin/Formatted_Kinase_Substrate_Dataset.csv 全表。
+全部行参与，不去重、不筛选；映射到图节点的样本参与打分，日志报总数与打分数。
 输出：comparison/full_eval_metrics.csv（每数据集一行）
       comparison/full_eval_predictions.csv（dataset / kinase / site / label / pred）
+      comparison/darkin_macro_ap.csv（DARKIN 逐激酶 AP）
+      comparison/darkin_eval_metrics.csv（DARKIN 汇总）
+      comparison/darkin_vs_paper.csv（DARKIN macro AP 论文对照）
 用法（WSL 项目根目录）：python3 comparison/score_full_data.py [--ckpt model/xxx.pt]
 日志：logs/full_eval_<时间戳>.log
 """
@@ -20,6 +24,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score, average_precision_score
 
@@ -39,10 +44,28 @@ log = logging.getLogger(__name__)
 import compare_with_ksa as cmp
 
 SAGEPHOS_DIR = str(PROJECT_ROOT / 'origin_data/sagephos')
+DARKIN_DIR = str(PROJECT_ROOT / 'comparison/darkin')
 EPSD_GENE_MAP = str(PROJECT_ROOT / 'origin_data/mapping_epsd_to_gene.csv')
 HGNC_TABLE = str(PROJECT_ROOT / 'origin_data/hgnc_complete_set.txt')
 OUT_DIR = str(PROJECT_ROOT / 'comparison')
 SAGE_MER = 11
+DARKIN_MER = 15
+DARKIN_ALIASES = {'STK39': 'STLK3'}
+PAPER_DARKIN_AP = [
+    ('SaProt (cls)', 0.1800, '论文测试折 · BZSM+Family+Group+EC'),
+    ('Esm1B (cls)', 0.1769, '论文测试折 · BZSM+Family+Group+EC'),
+    ('Esm1v (cls)', 0.1734, '论文测试折 · BZSM+Family+Group+EC'),
+    ('ProtT5-XL', 0.1731, '论文测试折 · BZSM+Family+Group+EC'),
+    ('Esm2 (avg)', 0.1638, '论文测试折 · BZSM+Family+Group+EC'),
+    ('Ankh-Large', 0.1594, '论文测试折 · BZSM+Family+Group+EC'),
+    ('ProtGPT2', 0.1557, '论文测试折 · BZSM+Family+Group+EC'),
+    ('TAPE', 0.1455, '论文测试折 · BZSM+Family+Group+EC'),
+    ('DistilProtBERT (cls)', 0.1441, '论文测试折 · BZSM+Family+Group+EC'),
+    ('ProteinBERT', 0.1359, '论文测试折 · BZSM+Family+Group+EC'),
+    ('ProtVec', 0.1354, '论文测试折 · BZSM+Family+Group+EC'),
+    ('3-NN (ProtVec/TAPE)', 0.1230, '论文测试折 · kNN'),
+    ('OneHotEnc', 0.1098, '论文测试折 · BZSM+Family+Group+EC'),
+]
 
 
 @contextmanager
@@ -73,6 +96,30 @@ def load_scorer(ckpt):
     return data, model
 
 
+def hgnc_acc2sym():
+    with quiet_cmp():
+        hg = pd.read_csv(HGNC_TABLE, sep='\t', dtype=str, low_memory=False)
+    acc2sym = {}
+    for r in hg[hg['uniprot_ids'].notna()].itertuples(index=False):
+        for u in str(r.uniprot_ids).split(';'):
+            acc2sym.setdefault(u.strip(), r.symbol)
+    return acc2sym
+
+
+def epsd_acc_sites(site_to_idx):
+    e2g = pd.read_csv(EPSD_GENE_MAP)
+    acc2epsd = {}
+    for r in e2g.itertuples(index=False):
+        acc2epsd.setdefault(str(r.uniprot_id).strip().upper(), set()).add(str(r.epsd_id).strip())
+    epsd_sites = {}
+    for s in site_to_idx:
+        epsd, rest = str(s).split('_', 1)
+        m = re.match(r'([STY])(\d+)$', rest)
+        if m:
+            epsd_sites.setdefault(epsd, []).append((int(m.group(2)), m.group(1), s))
+    return acc2epsd, epsd_sites
+
+
 def map_copheeksa(kinase_to_idx, site_to_idx):
     with quiet_cmp():
         kinase_map = cmp.load_kinase_map(str(PROJECT_ROOT / 'origin_data/kinase_mapping_final.csv'))
@@ -99,24 +146,8 @@ def map_copheeksa(kinase_to_idx, site_to_idx):
 
 
 def map_sagephos(kinase_to_idx, site_to_idx, site_mers, site_names):
-    with quiet_cmp():
-        hg = pd.read_csv(HGNC_TABLE, sep='\t', dtype=str, low_memory=False)
-    acc2sym = {}
-    for r in hg[hg['uniprot_ids'].notna()].itertuples(index=False):
-        for u in str(r.uniprot_ids).split(';'):
-            acc2sym.setdefault(u.strip(), r.symbol)
-
-    e2g = pd.read_csv(EPSD_GENE_MAP)
-    acc2epsd = {}
-    for r in e2g.itertuples(index=False):
-        acc2epsd.setdefault(str(r.uniprot_id).strip().upper(), set()).add(str(r.epsd_id).strip())
-
-    epsd_sites = {}
-    for s in site_names:
-        epsd, rest = str(s).split('_', 1)
-        m = re.match(r'([STY])(\d+)$', rest)
-        if m:
-            epsd_sites.setdefault(epsd, []).append((int(m.group(2)), m.group(1), site_to_idx[s]))
+    acc2sym = hgnc_acc2sym()
+    acc2epsd, epsd_sites = epsd_acc_sites(site_to_idx)
 
     sag = pd.concat([pd.read_csv(os.path.join(SAGEPHOS_DIR, f'{n}.csv'),
                                  usecols=['kin_id', 'sub_id', 'position', '11_mer', 'label'])
@@ -158,12 +189,131 @@ def map_sagephos(kinase_to_idx, site_to_idx, site_mers, site_names):
     return rows, total
 
 
+def map_darkin(kinase_to_idx, site_to_idx, site_mers):
+    acc2sym = hgnc_acc2sym()
+    acc2epsd, epsd_sites = epsd_acc_sites(site_to_idx)
+
+    dk = pd.read_csv(os.path.join(DARKIN_DIR, 'Formatted_Kinase_Substrate_Dataset.csv'), dtype=str)
+    site_mer_of = {}
+    kinase_accs = set()
+    pairs = []
+    for acc, rsd, mer, kids in dk[['SUB_ACC_ID', 'SUB_MOD_RSD', 'SITE_+/-7_AA',
+                                   'KINASE_ACC_IDS']].itertuples(index=False, name=None):
+        acc = str(acc).strip().upper()
+        rsd = str(rsd).strip().upper()
+        site_mer_of.setdefault((acc, rsd), str(mer))
+        for k in re.split(r'[;,]', str(kids)):
+            k = str(k).strip().upper()
+            if k:
+                kinase_accs.add(k)
+                pairs.append((acc, rsd, k))
+    total = len(pairs)
+
+    ksym_of = {}
+    for k in kinase_accs:
+        sym = acc2sym.get(k) or DARKIN_ALIASES.get(k)
+        if sym in kinase_to_idx:
+            ksym_of[k] = sym
+
+    def mer_agrees(mer, ref):
+        if len(mer) != DARKIN_MER or ref is None:
+            return True
+        return all(a == b for a, b in zip(mer.upper(), ref)
+                   if a in cmp.WINDOW_AA and b in cmp.WINDOW_AA)
+
+    def locate_site(acc, rsd, mer):
+        m = re.match(r'([STY])(\d+)$', rsd)
+        if not m:
+            return None
+        hits = [(pos, aa, s) for epsd in acc2epsd.get(acc, ())
+                for pos, aa, s in epsd_sites.get(epsd, [])
+                if pos == int(m.group(2)) and aa == m.group(1)]
+        if not hits:
+            return None
+        if len(hits) > 1:
+            for _, _, s in hits:
+                if mer_agrees(mer, site_mers[site_to_idx[s]] if site_mers is not None else None):
+                    return s
+            return hits[0][2]
+        return hits[0][2]
+
+    site_of = {}
+    for (acc, rsd), mer in site_mer_of.items():
+        s = locate_site(acc, rsd, mer)
+        if s is not None:
+            site_of[(acc, rsd)] = s
+
+    cand_sites = sorted({site_to_idx[s] for s in site_of.values()})
+    rows = []
+    positives = {}
+    for acc, rsd, k in pairs:
+        sym = ksym_of.get(k)
+        s = site_of.get((acc, rsd))
+        if sym is None or s is None:
+            continue
+        kidx = kinase_to_idx[sym]
+        sidx = site_to_idx[s]
+        rows.append(dict(dataset='darkin', kinase=sym, site=s, label=1,
+                         kinase_idx=kidx, site_idx=sidx))
+        positives.setdefault(kidx, set()).add(sidx)
+    return rows, total, ksym_of, positives, cand_sites
+
+
 def score_rows(model, data, rows):
     if rows:
         with quiet_cmp():
             preds = cmp.score_samples(model, data, pd.DataFrame(rows))
         for row, p in zip(rows, preds):
             row['pred'] = float(p)
+
+
+def eval_darkin(model, data, mapped, threshold, kinase_names):
+    rows, total, ksym_of, positives, cand_sites = mapped
+    kidx_list = sorted(positives)
+    nk, ns = len(kidx_list), len(cand_sites)
+    mat_df = pd.DataFrame({'kinase_idx': np.repeat(np.asarray(kidx_list, dtype=np.int64), ns),
+                          'site_idx': np.tile(np.asarray(cand_sites, dtype=np.int64), nk)})
+    with quiet_cmp():
+        preds = cmp.score_samples(model, data, mat_df)
+    matrix = np.asarray(preds, dtype=np.float64).reshape(nk, ns)
+    row_of = {k: i for i, k in enumerate(kidx_list)}
+    col_of = {s: j for j, s in enumerate(cand_sites)}
+    for r in rows:
+        r['pred'] = float(matrix[row_of[r['kinase_idx']], col_of[r['site_idx']]])
+
+    meta = pd.read_csv(os.path.join(DARKIN_DIR, 'Curated_557_kinase_dataset.csv'),
+                       dtype=str, low_memory=False)
+    dark_of = dict(zip(meta['Entry'], meta['IDG_dark']))
+    acc_of_sym = {}
+    for acc, sym in ksym_of.items():
+        acc_of_sym.setdefault(sym, acc)
+
+    per_k = []
+    for kidx in kidx_list:
+        sym = kinase_names[kidx]
+        acc = acc_of_sym.get(sym, '')
+        y = np.zeros(ns)
+        y[[col_of[s] for s in positives[kidx]]] = 1
+        per_k.append({
+            'kinase': sym, 'uniprot': acc, 'is_dark': int(dark_of.get(acc) == '1'),
+            'n_pos': len(positives[kidx]),
+            'ap': float(average_precision_score(y, matrix[row_of[kidx]])),
+        })
+    ap_df = pd.DataFrame(per_k)
+
+    scores = np.array([r['pred'] for r in rows])
+    summary = {
+        'dataset': 'darkin', 'n_pairs': total, 'n_scored': len(rows),
+        'threshold': threshold,
+        'hit_rate_05': float((scores > 0.5).mean()),
+        'hit_rate_cal': float((scores > threshold).mean()),
+        'macro_ap': float(ap_df['ap'].mean()), 'median_ap': float(ap_df['ap'].median()),
+        'n_ap_kinases': len(ap_df), 'n_candidate_sites': ns,
+    }
+    vs = [dict(method='本模型（完整候选口径）', macro_ap=summary['macro_ap'],
+               note='全部定位激酶 × 全部定位位点')]
+    vs += [dict(method=m, macro_ap=v, note=n) for m, v, n in PAPER_DARKIN_AP]
+    return ap_df, pd.DataFrame([summary]), pd.DataFrame(vs)
 
 
 def main():
@@ -185,11 +335,17 @@ def main():
 
     ksa_rows, ksa_total = map_copheeksa(kinase_to_idx, site_to_idx)
     sag_rows, sag_total = map_sagephos(kinase_to_idx, site_to_idx, site_mers, site_names)
+    darkin_mapped = map_darkin(kinase_to_idx, site_to_idx, site_mers)
     log.info(f"CoPheeKSA: 总 {ksa_total}，打分 {len(ksa_rows)}")
     log.info(f"SAGEPhos: 总 {sag_total}，打分 {len(sag_rows)}")
+    log.info(f"DARKIN: 总 {darkin_mapped[1]}，打分 {len(darkin_mapped[0])}")
 
     score_rows(model, data, ksa_rows)
     score_rows(model, data, sag_rows)
+    darkin_ap, darkin_summary, darkin_vs = eval_darkin(model, data, darkin_mapped,
+                                                      threshold, kinase_names)
+    for line in darkin_summary.to_string(index=False).splitlines():
+        log.info(line)
 
     detail = pd.DataFrame(ksa_rows + sag_rows)
     metrics = []
@@ -210,9 +366,14 @@ def main():
     for line in result.to_string(index=False).splitlines():
         log.info(line)
     result.to_csv(os.path.join(OUT_DIR, 'full_eval_metrics.csv'), index=False)
-    detail[['dataset', 'kinase', 'site', 'label', 'pred']].to_csv(
+    pd.DataFrame(ksa_rows + sag_rows + darkin_mapped[0])[
+        ['dataset', 'kinase', 'site', 'label', 'pred']].to_csv(
         os.path.join(OUT_DIR, 'full_eval_predictions.csv'), index=False)
-    log.info(f"结果已保存: {OUT_DIR}/full_eval_metrics.csv, full_eval_predictions.csv")
+    darkin_ap.to_csv(os.path.join(OUT_DIR, 'darkin_macro_ap.csv'), index=False)
+    darkin_summary.to_csv(os.path.join(OUT_DIR, 'darkin_eval_metrics.csv'), index=False)
+    darkin_vs.to_csv(os.path.join(OUT_DIR, 'darkin_vs_paper.csv'), index=False)
+    log.info(f"结果已保存: {OUT_DIR}/full_eval_metrics.csv, full_eval_predictions.csv, "
+             f"darkin_macro_ap.csv, darkin_eval_metrics.csv, darkin_vs_paper.csv")
 
 
 if __name__ == '__main__':

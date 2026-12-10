@@ -43,7 +43,7 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 
 def main():
     # 1. 收集所有激酶 ID (train + val + test，保证 ZSL 中三集合的激酶都覆盖)
-    data_dir = os.path.join(DARKIN_ROOT, f'datasets/random_seed_{RANDOM_SEED}/ZSL')
+    data_dir = os.path.join(DARKIN_ROOT, f'random_seed_{RANDOM_SEED}/ZSL')
 
     train_kinases = set(
         pd.read_csv(os.path.join(data_dir, f'train_kinases_random_seed_{RANDOM_SEED}.csv'))['Kinase']
@@ -68,7 +68,7 @@ def main():
         return
 
     # 3. 加载激酶域序列
-    kinase_df = pd.read_csv(os.path.join(DARKIN_ROOT, 'data_files/Curated_557_kinase_dataset.csv'))
+    kinase_df = pd.read_csv(os.path.join(DARKIN_ROOT, 'Curated_557_kinase_dataset.csv'))
     kinase_seq_map = OrderedDict()
     for _, row in kinase_df.iterrows():
         kid = row['Entry']
