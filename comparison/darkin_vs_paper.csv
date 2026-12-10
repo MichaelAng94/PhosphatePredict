@@ -1,0 +1,15 @@
+method,macro_ap,note
+本模型（完整候选口径）,0.6087719218079591,全部定位激酶 × 全部定位位点
+SaProt (cls),0.18,论文测试折 · BZSM+Family+Group+EC
+Esm1B (cls),0.1769,论文测试折 · BZSM+Family+Group+EC
+Esm1v (cls),0.1734,论文测试折 · BZSM+Family+Group+EC
+ProtT5-XL,0.1731,论文测试折 · BZSM+Family+Group+EC
+Esm2 (avg),0.1638,论文测试折 · BZSM+Family+Group+EC
+Ankh-Large,0.1594,论文测试折 · BZSM+Family+Group+EC
+ProtGPT2,0.1557,论文测试折 · BZSM+Family+Group+EC
+TAPE,0.1455,论文测试折 · BZSM+Family+Group+EC
+DistilProtBERT (cls),0.1441,论文测试折 · BZSM+Family+Group+EC
+ProteinBERT,0.1359,论文测试折 · BZSM+Family+Group+EC
+ProtVec,0.1354,论文测试折 · BZSM+Family+Group+EC
+3-NN (ProtVec/TAPE),0.123,论文测试折 · kNN
+OneHotEnc,0.1098,论文测试折 · BZSM+Family+Group+EC

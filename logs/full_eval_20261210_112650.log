@@ -1,0 +1,11 @@
+2026-12-10 11:27:16,104 - INFO - 激酶家族类别数: 131, 有标签的激酶数: 376
+2026-12-10 11:27:19,438 - INFO - P2-B1: 候选相似度 top10 分布 median=0.967 min=0.815 max=1.000 | 阈值 0.75 后边数 5908，中位度数 10，无邻居激酶 0/412
+2026-12-10 11:27:24,930 - INFO - CoPheeKSA: 总 116883，打分 87477
+2026-12-10 11:27:24,931 - INFO - SAGEPhos: 总 36720，打分 14880
+2026-12-10 11:27:24,931 - INFO - DARKIN: 总 17617，打分 10155
+2026-12-10 11:27:27,864 - INFO - dataset  n_pairs  n_scored  threshold  hit_rate_05  hit_rate_cal  macro_ap  median_ap  n_ap_kinases  n_candidate_sites
+2026-12-10 11:27:27,867 - INFO -  darkin    17617     10155     0.2479     0.723584      0.900935  0.608772   0.750199           330               6996
+2026-12-10 11:27:27,962 - INFO -   dataset  n_scored  n_pos  n_neg      Acc    AUROC    AUPRC      FPR  threshold
+2026-12-10 11:27:27,963 - INFO - copheeksa     87477   1748  85729 0.970484 0.978081 0.823500 0.027762     0.2479
+2026-12-10 11:27:27,963 - INFO -  sagephos     14880  10536   4344 0.869019 0.948781 0.979415 0.049494     0.2479
+2026-12-10 11:27:28,526 - INFO - 结果已保存: /mnt/d/PhosphatePredict/comparison/full_eval_metrics.csv, full_eval_predictions.csv, darkin_macro_ap.csv, darkin_eval_metrics.csv, darkin_vs_paper.csv

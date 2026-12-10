@@ -165,16 +165,16 @@ def map_sagephos(kinase_to_idx, site_to_idx, site_mers, site_names):
         if not cand:
             return None
         pos_graph = int(row['position']) + 1
-        hits = [(pos, aa, sidx) for epsd in cand for pos, aa, sidx in epsd_sites.get(epsd, [])
+        hits = [(pos, aa, s) for epsd in cand for pos, aa, s in epsd_sites.get(epsd, [])
                 if pos == pos_graph]
         if not hits:
             return None
         if len(hits) == 1:
-            return hits[0][2]
+            return site_to_idx[hits[0][2]]
         mer = str(row['11_mer']).upper()
-        for _, _, sidx in hits:
-            if mer_agrees(mer, site_mers[sidx] if site_mers is not None else None):
-                return sidx
+        for _, _, s in hits:
+            if mer_agrees(mer, site_mers[site_to_idx[s]] if site_mers is not None else None):
+                return site_to_idx[s]
         return None
 
     sag['node'] = sag['kin_id'].map(lambda u: acc2sym.get(str(u).strip()))
