@@ -212,6 +212,12 @@ class HGTTransformer(nn.Module):
         self.kl_gate = nn.Parameter(torch.tensor(0.0))
         self.kl_profile = None
 
+        # KinoPlex 结构可及性先验（docs/structure_reference.md）：位点级常数向量
+        # [num_site]（data_prep/build_struct_prior.py 产出后注入，不进 state_dict）；
+        # struct_gate 初始 0 → 旧 checkpoint / 先验缺失时打分不变
+        self.struct_gate = nn.Parameter(torch.tensor(0.0))
+        self.struct_access = None
+
         # A1 家族原型先验分支：family_prototypes 第 f 行 = 家族 f 的 motif 偏好向量。
         # 参数全家族共享（C×H，无逐激酶自由度），结构上无法记忆单个激酶；
         # prior_weight 为先验融合权重，初始 0 → 训练起点与原模型完全等价，信任程度由梯度自学
@@ -265,6 +271,9 @@ class HGTTransformer(nn.Module):
         # KL: 逐激酶 PSSM 打分的中心化百分位，直通道 + 软开关（与 R1 同款非参数注入）
         if self.kl_profile is not None:
             out = out + self.kl_gate * self.kl_profile[k_idx, s_idx]
+        # KinoPlex: 位点级结构可及性先验，与 kl 同款直通道 + 软开关
+        if self.struct_access is not None:
+            out = out + self.struct_gate * self.struct_access[s_idx]
         return out
 
     def predict_interaction(self, kinase_emb: torch.Tensor, site_emb: torch.Tensor,

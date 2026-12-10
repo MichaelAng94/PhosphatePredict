@@ -93,6 +93,7 @@ def load_scorer(ckpt):
         data, dims, family_group_map, retrieval_log, _ = cmp.build_protocol()
         model = cmp.load_model(ckpt, dims, family_group_map, retrieval_log)
         model.kl_profile = cmp.load_kl_profile()
+        model.struct_access = cmp.load_struct_access()
     return data, model
 
 

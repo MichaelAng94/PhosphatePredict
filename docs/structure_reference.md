@@ -44,3 +44,8 @@ KinoPlex：对约 180 万个人类 S/T/Y 残基，从 2 万个 AlphaFold 结构�
 4. `python3 comparison/score_full_data.py`（外部对照）
 
 ## 改动记录
+
+- 2026-12-10（P0）：新增 `data_prep/download_kinoplex.py`（断点续传 + MD5 校验，`--proxy` 可选）与 `origin_data/kinoplex/.gitignore`。
+- 2026-12-10（P1+P2）：新增 `data_prep/build_struct_prior.py`（EPSD→UniProt 反查 + 残基/15-mer 核对、五特征复合 z-score、多候选取均值、未命中填均值；输出 `kinoplex_site_map.csv` + `kinoplex_accessibility.npy`）。
+- 2026-12-10（P3）：`model/hgt_transformer.py` 增 `struct_gate`/`struct_access` 与 `interaction_logits` 注入；`train/train_hgt_trans.py` 增 `STRUCT_PRIOR_PATH`、`struct_gate` 进 `CALIB_PARAM_NAMES`/校准快照（日志标签 `st`）与训练前注入；`comparison/compare_with_ksa.py` 增 `load_struct_access()` 与注入（含 `compare_with_sagephos.py` 经 `cmp.main()` 自动生效）；`comparison/score_full_data.py`、`comparison/kl_dark_benchmark.py` 同步注入。
+- 2026-12-10（验证）：六文件 py_compile 通过；model/train 两文件 CRLF 保真（342/342、1610/1610 行）；`build_struct_prior` 干跑（图缓存 + 合成 atlas）通过——残基过滤、15-mer 择一、多候选取均值、未命中填均值与手算期望逐值一致。

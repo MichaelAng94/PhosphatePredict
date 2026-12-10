@@ -106,6 +106,11 @@ RETRIEVAL_CONF_TEMP = 0.04        # 置信度温度（越小开关越陡）
 # [num_kinase, num_site]，data_prep/build_kl_profile.py 产出。非参数直通道注入（同 R1），
 # kl_gate 初始 0 → 训练起点与无 KL 完全等价；文件缺失时跳过（记 WARNING，等价无 KL 基线）。
 KL_SCORES_PATH = str(PROJECT_ROOT / "origin_data/kinase_library_scores.npy")
+# ---- KinoPlex 结构可及性先验（docs/structure_reference.md）----
+# KinoPlex（Vanderwall et al. 2026）位点级可及性复合 z-score [num_site]，
+# data_prep/build_struct_prior.py 产出。struct_gate 初始 0 → 训练起点与无先验等价；
+# 文件缺失时跳过（记 WARNING）。
+STRUCT_PRIOR_PATH = str(PROJECT_ROOT / "origin_data/kinoplex_accessibility.npy")
 # ---- A1 全候选排序评估（方向 A）----
 # 随机 1:5 负采样下的 PR-AUC 只反映"能否区分少量随机负样本"；
 # 全候选排序把每个激酶放到全部位点上排序，直接对应真实候选空间的可发现性。
@@ -214,7 +219,7 @@ def attach_file_logging(tag):
 # 注意 logit_scale 不在此列：它初值已是合理温度，只需微调；若也放大 lr 会一路
 # 冲到 clamp 上限，cosine×30 让 softmax 近似 one-hot、NCE 梯度归零，静默失效。
 CALIB_PARAM_NAMES = ('prior_weight', 'retrieval_gate',
-                     'bilinear_gate', 'score_bias', 'kl_gate')
+                     'bilinear_gate', 'score_bias', 'kl_gate', 'struct_gate')
 
 
 def build_optimizer(model, lr, gate_lr, weight_decay):
@@ -246,6 +251,8 @@ def calib_snapshot(model):
                      if hasattr(model, 'bilinear_gate') else ''),
         'kl_gate': (float(model.kl_gate)
                     if hasattr(model, 'kl_gate') else ''),
+        'struct_gate': (float(model.struct_gate)
+                        if hasattr(model, 'struct_gate') else ''),
     }
     return snap
 
@@ -262,6 +269,8 @@ def format_calib(model):
         parts.append(f"bil {snap['bil_gate']:+.2f}")
     if snap.get('kl_gate', '') != '':
         parts.append(f"kl {snap['kl_gate']:+.2f}")
+    if snap.get('struct_gate', '') != '':
+        parts.append(f"st {snap['struct_gate']:+.2f}")
     return ' | '.join(parts)
 
 
@@ -1332,6 +1341,14 @@ def main():
                      f"覆盖 {int((kl_profile != 0).any(dim=1).sum())} 个激酶行")
     else:
         logging.warning(f"KL 分数文件不存在，按无 KL 先验训练: {KL_SCORES_PATH}")
+    # KinoPlex: 位点级结构可及性先验注入（非参数张量，不进 state_dict；复现协议时同样注入）
+    if os.path.exists(STRUCT_PRIOR_PATH):
+        struct_access = torch.from_numpy(np.load(STRUCT_PRIOR_PATH)).float().to(DEVICE)
+        model.struct_access = struct_access
+        logging.info(f"结构先验注入: 形状 {tuple(struct_access.shape)}，"
+                     f"均值 {struct_access.mean():.4f}，标准差 {struct_access.std():.4f}")
+    else:
+        logging.warning(f"结构先验文件不存在，按无结构先验训练: {STRUCT_PRIOR_PATH}")
 
     # 6. 损失函数与优化器
     criterion_class = nn.CrossEntropyLoss(ignore_index=-1)

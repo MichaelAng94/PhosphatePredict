@@ -116,6 +116,7 @@ def main():
     train_data, dims, family_group_map, retrieval_log, split = cmp.build_protocol()
     model = cmp.load_model(args.ckpt, dims, family_group_map, retrieval_log)
     model.kl_profile = cmp.load_kl_profile()
+    model.struct_access = cmp.load_struct_access()
     kinase_names = list(train_data['kinase'].node_names)
     num_site = train_data['site'].x.size(0)
     site_mers = cmp.window_to_mers(getattr(train_data['site'], 'window', None))

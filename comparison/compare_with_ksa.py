@@ -57,6 +57,7 @@ PAPER_ROWS = [
 # KL motif 先验（docs/kinase_library_plan.md）：与训练脚本同款注入，
 # 旧 checkpoint 没有 kl_gate → 保持初始 0，注入后打分不变，新旧 checkpoint 都能评估
 KL_SCORES_PATH = str(PROJECT_ROOT / "origin_data/kinase_library_scores.npy")
+STRUCT_PRIOR_PATH = str(PROJECT_ROOT / "origin_data/kinoplex_accessibility.npy")
 LAYERS = ('test', 'val', 'train')
 WINDOW_AA = 'ACDEFGHIKLMNPQRSTVWY'     # 图上窗口的编码表，0 表示填充或非标准残基
 MER_LEN = 15
@@ -130,6 +131,16 @@ def load_kl_profile():
     log.info(f"KL 先验注入: 形状 {tuple(profile.shape)}，"
              f"覆盖 {int((profile != 0).any(dim=1).sum())} 个激酶行")
     return profile
+
+
+def load_struct_access():
+    """读 KinoPlex 可及性 npy；缺失返回 None（未跑 data_prep/build_struct_prior.py 时按无结构先验评估）。"""
+    if not os.path.exists(STRUCT_PRIOR_PATH):
+        log.warning(f"结构先验文件不存在，跳过注入: {STRUCT_PRIOR_PATH}")
+        return None
+    prior = torch.from_numpy(np.load(STRUCT_PRIOR_PATH)).float().to(DEVICE)
+    log.info(f"结构先验注入: 形状 {tuple(prior.shape)}，均值 {prior.mean():.4f}")
+    return prior
 
 
 # ==================== CoPheeKSA 数据映射 ====================
@@ -274,6 +285,7 @@ def main():
     train_data, dims, family_group_map, retrieval_log, split = build_protocol()
     model = load_model(args.ckpt, dims, family_group_map, retrieval_log)
     model.kl_profile = load_kl_profile()
+    model.struct_access = load_struct_access()
     train_edge_set = set(map(tuple, split['train'].cpu().t().tolist()))
     kinase_names = list(train_data['kinase'].node_names)
     kinase_to_idx = {n: i for i, n in enumerate(kinase_names)}
