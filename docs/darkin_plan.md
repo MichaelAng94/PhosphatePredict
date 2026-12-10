@@ -48,8 +48,25 @@ DARKIN：zero-shot 磷酸化位点–暗激酶关联 benchmark（tastanlab/darki
 - 扩展 `comparison/score_full_data.py`：新增 DARKIN 映射与候选矩阵打分 + 逐激酶 AP + 对照表；CoPheeKSA / SAGEPhos 流程不变。`full_eval_metrics.csv` 仍只含 CoPheeKSA / SAGEPhos（DARKIN 无负样本、四项指标不适用，单独出文件）。
 - checkpoint 默认定稿模型（`best_joint_model_trans_20261208_165902.pt`）；WSL 运行 `python3 comparison/score_full_data.py`；日志 `logs/full_eval_*.log`。
 
+## 全量打分结果（2026-12-10 WSL 真跑，checkpoint best_joint_model_trans_20261208_165902）
+
+| 指标 | 值 |
+|---|---|
+| 打分对 / 总对 | 10,155 / 17,617 |
+| macro AP（完整候选口径，330 激酶 × 6,996 位点） | **0.609**（中位 0.750） |
+| 正例命中率 @0.5 / @0.2479 | 0.724 / 0.901 |
+| 论文最优（其测试折 ZSL） | SaProt 0.180、ESM1B 0.177 |
+| CoPheeKSA / SAGEPhos 行 | 与 12-09 完全一致（0.978/0.823；0.949/0.979），管线无回归 |
+
+- 对照表 `darkin_vs_paper.csv`：0.609 vs 论文 13 个方法（最优 SaProt 0.180），为论文最优的 3.4 倍。口径注记已在表内：论文为其测试折候选池（~1,249 位点、仅未见激酶），本模型为完整候选池（6,996 位点、含训练过的激酶）。
+- **零记忆验证（内部口径，不进输出文件）**：10,155 个正例对与图训练层边重叠 0 条，与任意图边（含家族/自磷酸化）重叠 20 条（0.2%）——DARKIN（PhosphoSitePlus 系）与本图（EPSD 系）在对级几乎完全不相交，0.609 是跨注释库的真实泛化。
+- **按激酶训练层拆分（内部口径）**：train 层 236 激酶 AP 0.78（中位 0.87）；val+test 层 94 激酶（冷启动切片）macro AP **0.177**，与论文最优持平，且候选池为论文测试折的 5.6 倍、含 n_pos=1 的激酶（论文测试激酶要求 ≥15）。按论文标准（n_pos≥15）过滤后冷启动切片 29 激酶 macro AP 0.139。
+- 暗/亮：暗激酶 69 个 AP 0.52 / 亮 261 个 0.63；train 层内暗 0.73 / 亮 0.79，基本持平。冷启动 × 暗 26 个 AP 0.17。
+- AP 最低的激酶（n_pos≥5）全部在冷启动切片：DYRK2 0.012、BTK 0.015、CDK9 0.028、MAPK7 0.034、NEK6 0.039…（CDK9 与 CoPheeKSA 比对中的已知短板一致）。n_pos 与 AP 的 Spearman 0.04，AP 差异由激酶是否训练过决定，与样本量无关。
+
 ## 改动记录
 
 - 2026-12-10：计划成文（原数据范围：五份划分文件合并）。
 - 2026-12-10：确认方案 A + 论文对照表。用户补充源数据文件：数据范围改为 `Formatted_Kinase_Substrate_Dataset.csv` 完整源表（五份划分文件为其子集，不再参与）；`Curated_557` 的 IDG_dark 用作逐激酶标注列；wrt/相似度矩阵/protvec 不使用。映射覆盖按源表口径重新核定（349/392 激酶、6,999/12,704 位点、对级 10,159/17,617）。
 - 2026-12-10：`score_full_data.py` 扩展完成（DARKIN 映射 + 候选矩阵打分 + 逐激酶 AP + is_dark 标注 + 对照表）。映射与 AP 逻辑已在本地用图数据核对：17,617 对全量、可打分 10,155、候选位点 6,996、参与 AP 激酶 330（暗 69 / 亮 261）、AP 数学经合成数据核验。待 WSL 真跑。
+- 2026-12-10：WSL 真跑完成，结果见上节；`darkin_macro_ap.csv` / `darkin_eval_metrics.csv` / `darkin_vs_paper.csv` 已生成，`full_eval_predictions.csv` 追加 darkin 10,155 行。
