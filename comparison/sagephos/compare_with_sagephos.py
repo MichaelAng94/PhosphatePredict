@@ -1,29 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-与 SAGEPhos（arXiv:2502.07384, ICLR 2025）的指标对照。
+与 SAGEPhos（arXiv:2502.07384）的指标对照。
 
-两部分：
-  A. 论文基线表——Table 1（warm-start）与 Table 2（kinase/substrate cold-start）的真实数字，
-     逐格取自论文 HTML 全文（单位 %，除以 100 归一到 0-1），列 Acc / AUROC / AUPRC / FPR。
-     原脚本里的"近似值"与编造的基线（GPS 6.0 / NetPhorest / KinDom / PSP Motif 论文中不存在）
-     已全部废弃，见 docs/sagephos_plan.md 的核对记录。
-  B. 本项目定稿模型的 cold-kinase 对照——本项目划分本来就是激酶冷启动，这是唯一对预训练模型
-     成立的场景（warm 与 substrate cold 需要按 SAGEPhos 协议重训，即 train_hgt_sagephos.py 的改造，P2）。
-     协议复现与打分复用 comparison/compare_with_ksa.py；负样本对齐 SAGEPhos 的来源(1)
-     （同一底物位点换成其他激酶——论文负样本来源(2)"有磷酸化但无激酶注释的位点"在本图不存在：
-     全部 11,826 个位点都有注释边），1:1 配比，排除全部已知真边。
-
-指标（对齐 SAGEPhos gearnet/task.py）：Acc / AUROC / AUPRC / FPR。
-FPR 阈值不用 0.5（本模型概率输出未按 0.5 校准），用 val 校准的运营阈值——若从训练日志读不到
-则退回 0.5 并在结果里注明。
+  A. 论文基线表：Acc / AUROC / AUPRC / FPR（百分数已归一化到 0-1）。
+  B. 定稿模型的 cold-kinase 对照：测试划分激酶的未见正样本，配同位点换激酶负样本 1:1，
+     协议复现与打分复用 comparison/compare_with_ksa.py。
 
 用法（WSL 项目根目录）:
     python3 comparison/sagephos/compare_with_sagephos.py [--ckpt model/xxx.pt] [--pos-ratio 1]
 
 日志: logs/compare_sagephos_<时间戳>.log
-输出: comparison/sagephos/metrics.json / sagephos_comparison.csv /
-      cold_kinase_ours.json（逐样本在 per_sample_predictions.csv）
+输出: sagephos_comparison.csv / cold_kinase_ours.json / per_sample_predictions.csv
 """
 
 import argparse
@@ -39,7 +27,7 @@ import pandas as pd
 
 SAGEPHOS_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SAGEPHOS_DIR.parents[1]
-for p in (str(PROJECT_ROOT), str(PROJECT_ROOT / 'train'), str(SAGEPHOS_DIR)):
+for p in (str(PROJECT_ROOT), str(PROJECT_ROOT / 'train'), str(PROJECT_ROOT / 'comparison'), str(SAGEPHOS_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -54,13 +42,11 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-import compare_with_ksa as cmp            # 协议复现、激酶/位点映射、打分都在里面
-import torch                               # noqa: F401  (cmp 内部使用)
+import compare_with_ksa as cmp
+import torch  # noqa: F401
 
-# ==================== SAGEPhos 论文基线（Table 1 / Table 2，% → 0-1） ====================
-# 取值来源：arXiv:2502.07384v1 HTML 全文，逐格核对（docs/sagephos_plan.md）。
-# 四列 = Acc, AUROC, AUPRC, FPR（FPR 在论文中为 ↓ 越低越好）。
-PAPER_WARM = {                       # Table 1: warm-start
+# SAGEPhos 论文 Table 1 / Table 2 基线（Acc, AUROC, AUPRC, FPR）
+PAPER_WARM = {
     'MusiteDeep':    (0.735, 0.785, 0.073, 0.264),
     'DeepPhos':      (0.585, 0.619, 0.620, 0.442),
     'PhosIDNSeq':    (0.518, 0.504, 0.518, 0.891),
@@ -70,7 +56,7 @@ PAPER_WARM = {                       # Table 1: warm-start
     'Phosformer-ST': (0.647, 0.789, 0.790, 0.956),
     'SAGEPhos':      (0.806, 0.883, 0.862, 0.217),
 }
-PAPER_COLD_KINASE = {                 # Table 2: kinase-cold-start
+PAPER_COLD_KINASE = {
     'MusiteDeep':    (0.683, 0.738, 0.064, 0.317),
     'DeepPhos':      (0.557, 0.578, 0.585, 0.519),
     'PhosIDNSeq':    (0.550, 0.485, 0.494, 0.891),
@@ -80,7 +66,7 @@ PAPER_COLD_KINASE = {                 # Table 2: kinase-cold-start
     'Phosformer-ST': (0.610, 0.727, 0.733, 0.949),
     'SAGEPhos':      (0.686, 0.769, 0.759, 0.224),
 }
-PAPER_COLD_SUBSTRATE = {              # Table 2: substrate-cold-start
+PAPER_COLD_SUBSTRATE = {
     'MusiteDeep':    (0.675, 0.222, 0.008, 0.318),
     'DeepPhos':      (0.595, 0.640, 0.606, 0.339),
     'PhosIDNSeq':    (0.525, 0.522, 0.528, 0.891),
@@ -99,7 +85,7 @@ SCENARIOS = (
 
 
 def logit_threshold():
-    """运营阈值：优先取本仓库评估日志里 val 校准的值；取不到退回 0.5。"""
+    """val 校准的判定阈值；读不到退回 0.5。"""
     import re as _re
     log_dir = PROJECT_ROOT / 'logs'
     for f in sorted(log_dir.glob('train_trans_*.log'), reverse=True)[:8]:
@@ -115,15 +101,10 @@ def logit_threshold():
 
 
 def eval_cold_kinase(pos, neg, threshold, pos_ratio):
-    """定稿模型的 kinase-cold 对照：测试划分激酶的未见正样本 + 同位点换激酶负样本 1:pos_ratio。
-
-    pos / neg：cmp 产出的 per_sample_predictions（含 pred / in_train / layer 列）。
-    返回 (指标 dict, 逐样本 DataFrame)。"""
+    """测试划分激酶的未见正样本 + 同层负样本，1:pos_ratio。"""
     from sklearn.metrics import roc_auc_score, average_precision_score
 
-    # 论文口径：测试集 = 测试划分激酶。命中训练边的正样本是记忆，剔除
     test_pos = pos[(pos['layer'] == 'test') & (~pos['in_train'].astype(bool))]
-    # 负样本对齐 SAGEPhos 来源(1)（同一位点换成其他激酶），只取测试激酶的负样本
     test_neg = neg[neg['layer'] == 'test']
     n_target = int(len(test_pos) * pos_ratio)
     if len(test_neg) > n_target > 0:
@@ -158,7 +139,6 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     log.info(f"日志文件: {LOG_PATH}")
 
-    # ---- B 部分：定稿模型的 cold-kinase 对照（借 cmp.main 的全流程拿映射与打分）----
     log.info("步骤1: 复用 compare_with_ksa 全流程（协议复现 + CoPheeKSA 数据映射 + 打分）")
     cmp_out = os.path.join(args.out_dir, '_ksa_run')
     old_argv = sys.argv
@@ -181,7 +161,6 @@ def main():
              f"AUPRC={ours['AUPRC']:.4f} FPR={ours['FPR']:.4f} @thr={threshold} "
              f"（正 {ours['n_pos']}，负 {ours['n_neg']}）")
 
-    # ---- A 部分：论文基线 + 汇总表 ----
     log.info("步骤3: 论文基线对照表")
     rows = []
     for scenario, table, ours_ok in SCENARIOS:
@@ -195,7 +174,7 @@ def main():
                          'note': f"正 {ours['n_pos']} / 负 {ours['n_neg']} @thr {threshold}"})
         else:
             rows.append({'Method': 'HGT+Trans (ours)', 'Scenario': scenario, 'Source': 'this work',
-                         'note': '对预训练模型不成立：需按 SAGEPhos 协议重训（train_hgt_sagephos.py 改造，P2）'})
+                         'note': 'P2 重训模型结果见 sagephos_inductive_metrics.json'})
     out = pd.DataFrame(rows)
     for line in out.to_string(index=False).splitlines():
         log.info(line)

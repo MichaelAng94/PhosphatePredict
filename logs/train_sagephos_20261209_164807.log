@@ -1,0 +1,36 @@
+2026-12-09 16:48:20,818 - INFO - 日志文件: /mnt/d/PhosphatePredict/logs/train_sagephos_20261209_164807.log
+2026-12-09 16:48:22,692 - INFO - 激酶划分（主管线 seed=42）: train 261 / val 75 / test 38
+2026-12-09 16:48:22,718 - INFO - 底物划分: train 2330 / val 499 / test 500 蛋白（划分空间 3329）
+2026-12-09 16:48:22,724 - INFO - level-0 边 15975 全部归属: 训练 7636 | warm 测试 848 | val 1777 | cold-kinase 1314(test 激酶) + 2601(val 激酶) | cold-substrate 1799
+2026-12-09 16:48:23,041 - INFO - 负样本（各 1:1）: val 1777，warm 848，cold-kinase 3915（=test 激酶 1314 + val 激酶 2601），cold-substrate 1799
+2026-12-09 16:48:25,893 - INFO - P2-B1: 候选相似度 top10 分布 median=0.967 min=0.815 max=1.000 | 阈值 0.75 后边数 5908，中位度数 10，无邻居激酶 0/412
+2026-12-09 16:48:26,037 - INFO - 激酶家族类别数: 131, 有标签的激酶数: 376
+2026-12-09 16:48:27,621 - INFO - 模型: hidden 512 | motif 31 | 家族 131 | 大组 12 | similar_to 边 5908
+2026-12-09 16:48:27,622 - INFO - 优化器: 门控/偏置 4 个参数 @ lr=0.0005，主干 76 个 @ lr=9e-05
+2026-12-09 16:48:34,350 - INFO - Epoch 0005 | loss 2.9521 (link 0.5923 fam 4.7196) | val AUROC 0.8628
+2026-12-09 16:48:36,834 - INFO - Epoch 0010 | loss 2.7412 (link 0.4533 fam 4.5757) | val AUROC 0.8870
+2026-12-09 16:48:39,307 - INFO - Epoch 0015 | loss 2.6379 (link 0.4057 fam 4.4643) | val AUROC 0.8879
+2026-12-09 16:48:41,775 - INFO - Epoch 0020 | loss 2.5770 (link 0.3913 fam 4.3715) | val AUROC 0.9015
+2026-12-09 16:48:44,261 - INFO - Epoch 0025 | loss 2.5197 (link 0.3896 fam 4.2603) | val AUROC 0.9044
+2026-12-09 16:48:46,744 - INFO - Epoch 0030 | loss 2.4897 (link 0.3821 fam 4.2153) | val AUROC 0.9070
+2026-12-09 16:48:49,211 - INFO - Epoch 0035 | loss 2.4169 (link 0.3667 fam 4.1004) | val AUROC 0.9094
+2026-12-09 16:48:51,686 - INFO - Epoch 0040 | loss 2.3327 (link 0.3527 fam 3.9600) | val AUROC 0.9089
+2026-12-09 16:48:54,173 - INFO - Epoch 0045 | loss 2.2364 (link 0.3443 fam 3.7842) | val AUROC 0.9052
+2026-12-09 16:48:56,611 - INFO - Epoch 0050 | loss 2.1407 (link 0.3344 fam 3.6125) | val AUROC 0.9047
+2026-12-09 16:48:59,057 - INFO - Epoch 0055 | loss 2.0398 (link 0.3092 fam 3.4613) | val AUROC 0.8997
+2026-12-09 16:49:01,506 - INFO - Epoch 0060 | loss 1.9462 (link 0.2940 fam 3.3045) | val AUROC 0.8937
+2026-12-09 16:49:03,933 - INFO - Epoch 0065 | loss 1.8019 (link 0.2662 fam 3.0713) | val AUROC 0.8844
+2026-12-09 16:49:06,382 - INFO - Epoch 0070 | loss 1.7303 (link 0.2639 fam 2.9327) | val AUROC 0.8792
+2026-12-09 16:49:08,827 - INFO - Epoch 0075 | loss 1.5971 (link 0.2471 fam 2.7000) | val AUROC 0.8792
+2026-12-09 16:49:11,312 - INFO - Epoch 0080 | loss 1.4747 (link 0.2349 fam 2.4796) | val AUROC 0.8751
+2026-12-09 16:49:13,772 - INFO - Epoch 0085 | loss 1.3717 (link 0.2284 fam 2.2865) | val AUROC 0.8755
+2026-12-09 16:49:16,237 - INFO - Epoch 0090 | loss 1.2578 (link 0.2165 fam 2.0827) | val AUROC 0.8711
+2026-12-09 16:49:18,685 - INFO - Epoch 0095 | loss 1.1576 (link 0.2043 fam 1.9066) | val AUROC 0.8687
+2026-12-09 16:49:18,686 - INFO - 早停 @ 95（val AUROC 最佳 0.9094）
+2026-12-09 16:49:19,139 - INFO - 验证集校准阈值: 0.22（val 3554 样本）
+2026-12-09 16:49:19,376 - INFO - [warm] Acc=0.8325 AUROC=0.9075 AUPRC=0.8745 FPR=0.2453 @thr 0.22（正 848，负 848）
+2026-12-09 16:49:19,611 - INFO - [cold_kinase] Acc=0.3725 AUROC=0.3094 AUPRC=0.3760 FPR=0.2549 @thr 0.22（正 3915，负 3915）
+2026-12-09 16:49:19,849 - INFO - [cold_substrate] Acc=0.8319 AUROC=0.9086 AUPRC=0.8977 FPR=0.2201 @thr 0.22（正 1799，负 1799）
+2026-12-09 16:49:20,085 - INFO - [cold_kinase_test_only] Acc=0.3786 AUROC=0.3721 AUPRC=0.3977 FPR=0.2428 @thr 0.22（正 1314，负 1314）
+2026-12-09 16:49:20,319 - INFO - [cold_kinase_val_only] Acc=0.3695 AUROC=0.2780 AUPRC=0.3666 FPR=0.2611 @thr 0.22（正 2601，负 2601）
+2026-12-09 16:49:20,323 - INFO - checkpoint: /mnt/d/PhosphatePredict/model/best_sagephos_inductive.pt | 指标: /mnt/d/PhosphatePredict/comparison/sagephos/sagephos_inductive_metrics.json

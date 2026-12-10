@@ -1,0 +1,28 @@
+Method,Scenario,Source,Acc,AUROC,AUPRC,FPR,note
+MusiteDeep,Warm Start,SAGEPhos paper,0.735,0.785,0.073,0.264,
+DeepPhos,Warm Start,SAGEPhos paper,0.585,0.619,0.62,0.442,
+PhosIDNSeq,Warm Start,SAGEPhos paper,0.518,0.504,0.518,0.891,
+PhosIDN,Warm Start,SAGEPhos paper,0.516,0.509,0.512,0.937,
+EMBER,Warm Start,SAGEPhos paper,0.534,0.525,0.059,0.464,
+Phosformer,Warm Start,SAGEPhos paper,0.546,0.727,0.736,0.014,
+Phosformer-ST,Warm Start,SAGEPhos paper,0.647,0.789,0.79,0.956,
+SAGEPhos,Warm Start,SAGEPhos paper,0.806,0.883,0.862,0.217,
+HGT+Trans (ours),Warm Start,this work,,,,,P2 重训模型结果见 sagephos_inductive_metrics.json
+MusiteDeep,Cold (Kinase),SAGEPhos paper,0.683,0.738,0.064,0.317,
+DeepPhos,Cold (Kinase),SAGEPhos paper,0.557,0.578,0.585,0.519,
+PhosIDNSeq,Cold (Kinase),SAGEPhos paper,0.55,0.485,0.494,0.891,
+PhosIDN,Cold (Kinase),SAGEPhos paper,0.55,0.511,0.507,0.891,
+EMBER,Cold (Kinase),SAGEPhos paper,0.52,0.486,0.048,0.048,
+Phosformer,Cold (Kinase),SAGEPhos paper,0.557,0.723,0.732,0.015,
+Phosformer-ST,Cold (Kinase),SAGEPhos paper,0.61,0.727,0.733,0.949,
+SAGEPhos,Cold (Kinase),SAGEPhos paper,0.686,0.769,0.759,0.224,
+HGT+Trans (ours),Cold (Kinase),this work,0.82421875,0.9093475341796875,0.9174146729837495,0.0703125,正 256 / 负 256 @thr 0.2479
+MusiteDeep,Cold (Substrate),SAGEPhos paper,0.675,0.222,0.008,0.318,
+DeepPhos,Cold (Substrate),SAGEPhos paper,0.595,0.64,0.606,0.339,
+PhosIDNSeq,Cold (Substrate),SAGEPhos paper,0.525,0.522,0.528,0.891,
+PhosIDN,Cold (Substrate),SAGEPhos paper,0.523,0.51,0.514,0.922,
+EMBER,Cold (Substrate),SAGEPhos paper,0.494,0.495,0.062,0.506,
+Phosformer,Cold (Substrate),SAGEPhos paper,0.552,0.749,0.757,0.016,
+Phosformer-ST,Cold (Substrate),SAGEPhos paper,0.635,0.793,0.797,0.97,
+SAGEPhos,Cold (Substrate),SAGEPhos paper,0.791,0.872,0.853,0.171,
+HGT+Trans (ours),Cold (Substrate),this work,,,,,P2 重训模型结果见 sagephos_inductive_metrics.json

@@ -1,0 +1,8 @@
+2026-12-09 20:59:40,896 - INFO - 激酶家族类别数: 131, 有标签的激酶数: 376
+2026-12-09 20:59:49,498 - INFO - P2-B1: 候选相似度 top10 分布 median=0.967 min=0.815 max=1.000 | 阈值 0.75 后边数 5908，中位度数 10，无邻居激酶 0/412
+2026-12-09 21:00:02,209 - INFO - CoPheeKSA: 总 116883，打分 87477
+2026-12-09 21:00:02,210 - INFO - SAGEPhos: 总 36720，打分 14880
+2026-12-09 21:00:06,932 - INFO -   dataset  n_scored  n_pos  n_neg      Acc    AUROC    AUPRC      FPR  threshold
+2026-12-09 21:00:06,933 - INFO - copheeksa     87477   1748  85729 0.970484 0.978081 0.823500 0.027762     0.2479
+2026-12-09 21:00:06,933 - INFO -  sagephos     14880  10536   4344 0.869019 0.948781 0.979415 0.049494     0.2479
+2026-12-09 21:00:07,345 - INFO - 结果已保存: /mnt/d/PhosphatePredict/comparison/full_eval_metrics.csv, full_eval_predictions.csv

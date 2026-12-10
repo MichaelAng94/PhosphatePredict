@@ -14,6 +14,8 @@ inductive 模型（一次训练，三个评估场景共用同一 checkpoint）�
     （similar_to 边）+ 家族大组映射 + build_optimizer（门控独立学习率组）；
   * 训练边 = (训练激酶 × 训练底物) 的 level-0 特定激酶边；验证 = 训练激酶 × 验证底物，
     早停与阈值校准都在验证集上（不在测试集上选模）；
+  * 全部 level-0 边都有归属、不弃用：验证划分激酶的边与测试划分激酶的边同属未见激酶，
+    一起计入 cold_kinase（并额外单列 test 激酶 / val 激酶两个子集指标）；
   * 负样本对齐 SAGEPhos 来源(1)：同一底物位点换成其他激酶，1:1，训练负样本每轮
     重采样，排除全部已知真边（含家族层面边按成员展开）；
   * 指标四项对齐论文：Acc / AUROC / AUPRC / FPR，阈值用验证集 best-F1 校准值。
@@ -114,20 +116,21 @@ def substrate_split_of(full_edge_index, split, site_names):
 
 
 def scenario_edges(full_edge_index, edge_level, split, sub, epsd_of_site):
-    """level-0 边按三场景 + 验证切分。
+    """level-0 边按三场景 + 验证切分，全部 level-0 边都有归属，不再弃用。
 
-    train_pool: (训练激酶 × 训练底物)，其中 WARM_HOLDOUT 比例随机留作 warm 测试；
-    val:        训练激酶 × 验证底物（早停与阈值校准，不参与任何测试场景）；
-    cold_k:     测试划分激酶的全部边；
-    cold_s:     非测试激酶 × 测试底物。
-    其余（验证激酶 × 训练/验证底物）不使用，单独计数。"""
+    train_pool:  训练激酶 × 训练底物，其中 WARM_HOLDOUT 比例随机留作 warm 测试；
+    val:         训练激酶 × 验证底物（早停与阈值校准，不参与任何测试场景）；
+    cold_k_test: 测试划分激酶的全部边；
+    cold_k_val:  验证划分激酶的全部边（同属训练中未出现的激酶）；
+    cold_s:      训练激酶 × 测试底物。
+    未见激酶优先：激酶属于 val/test 划分的边一律计入 cold_kinase，避免与 cold_substrate 交叉混入。"""
     k_layer = {}
     for name in ('train', 'val', 'test'):
         for k in np.asarray(split[name + '_k']).ravel():
             k_layer[int(k)] = name
 
     lv = edge_level if edge_level is not None else torch.zeros(full_edge_index.size(1), dtype=torch.long)
-    train_pool, val, cold_k, cold_s, unused = [], [], [], [], 0
+    train_pool, val, cold_k_test, cold_k_val, cold_s = [], [], [], [], []
     for k, s, l in zip(full_edge_index[0].tolist(), full_edge_index[1].tolist(), lv.tolist()):
         if l != 0:
             continue
@@ -135,35 +138,38 @@ def scenario_edges(full_edge_index, edge_level, split, sub, epsd_of_site):
         kl = k_layer.get(k, 'train')
         sl = sub.get(epsd_of_site[s], 'train')
         if kl == 'test':
-            cold_k.append((k, s))
+            cold_k_test.append((k, s))
+        elif kl == 'val':
+            cold_k_val.append((k, s))
         elif sl == 'test':
             cold_s.append((k, s))
-        elif kl == 'train' and sl == 'train':
+        elif sl == 'train':
             train_pool.append((k, s))
-        elif kl == 'train' and sl == 'val':
-            val.append((k, s))
         else:
-            unused += 1
+            val.append((k, s))
 
     rng = np.random.RandomState(RANDOM_SEED)
     perm = rng.permutation(len(train_pool))
     n_warm = max(1, int(len(train_pool) * WARM_HOLDOUT))
     warm = [train_pool[i] for i in perm[:n_warm]]
     train = [train_pool[i] for i in perm[n_warm:]]
-    log.info(f"场景边: 训练 {len(train)} | warm 测试 {len(warm)} | val {len(val)} | "
-             f"cold-kinase {len(cold_k)} | cold-substrate {len(cold_s)} | 弃用 {unused}")
-    return train, warm, val, cold_k, cold_s
+    log.info(f"level-0 边 {int((lv == 0).sum())} 全部归属: 训练 {len(train)} | warm 测试 {len(warm)} | "
+             f"val {len(val)} | cold-kinase {len(cold_k_test)}(test 激酶) + "
+             f"{len(cold_k_val)}(val 激酶) | cold-substrate {len(cold_s)}")
+    return train, warm, val, cold_k_test, cold_k_val, cold_s
 
 
 # ==================== 负样本（SAGEPhos 来源(1)：同位点换激酶，1:1） ====================
 
-def build_negatives(pos_edges, num_kinase, per_site_kinases, true_edges, seed):
-    """对每条正边 (k, s)：负样本 = 同一位点换成其他激酶，排除全部已知真边。1:1。"""
+def build_negatives(pos_edges, num_kinase, per_site_kinases, true_edges, seed, scope=None):
+    """对每条正边 (k, s)：负样本 = 同一位点换成其他激酶，排除全部已知真边。1:1。
+    scope 给出候选激酶集合（None 为全部激酶），用于「负样本只从同一激酶层抽」的同源口径。"""
     rng = np.random.RandomState(seed)
+    pool = range(num_kinase) if scope is None else scope
     negs, n_short = [], 0
     for k, s in pos_edges:
         banned = per_site_kinases.get(s, set()) | {k}
-        cands = [kk for kk in range(num_kinase) if (kk, s) not in true_edges and kk not in banned]
+        cands = [kk for kk in pool if (kk, s) not in true_edges and kk not in banned]
         if not cands:
             n_short += 1
             continue
@@ -231,7 +237,7 @@ def main():
 
     split, full_edge_index, edge_level = build_splits(data)
     sub, epsd_of_site = substrate_split_of(full_edge_index, split, site_names)
-    train_edges, warm, val, cold_k, cold_s = scenario_edges(
+    train_edges, warm, val, cold_k_test, cold_k_val, cold_s = scenario_edges(
         full_edge_index, edge_level, split, sub, epsd_of_site)
 
     # 全量真边（负样本保护）：特定激酶边 + 家族层面边按成员展开
@@ -248,13 +254,35 @@ def main():
                 per_site_kinases[s].add(int(m))
 
     val_neg = build_negatives(val, num_kinase, per_site_kinases, true_edges, RANDOM_SEED)
+    neg_kt = build_negatives(cold_k_test, num_kinase, per_site_kinases, true_edges, RANDOM_SEED)
+    neg_kv = build_negatives(cold_k_val, num_kinase, per_site_kinases, true_edges, RANDOM_SEED)
+
+    k_layer = {}
+    for name in ('train', 'val', 'test'):
+        for k in np.asarray(split[name + '_k']).ravel():
+            k_layer[int(k)] = name
+    test_k = sorted(k for k, v in k_layer.items() if v == 'test')
+    val_k = sorted(k for k, v in k_layer.items() if v == 'val')
+    neg_kt_same = build_negatives(cold_k_test, num_kinase, per_site_kinases, true_edges,
+                                  RANDOM_SEED, scope=test_k)
+    neg_kv_same = build_negatives(cold_k_val, num_kinase, per_site_kinases, true_edges,
+                                  RANDOM_SEED, scope=val_k)
+    log.info(f"同层负样本候选池: test 激酶 {len(test_k)} 个，val 激酶 {len(val_k)} 个")
+
     test_sets = {
         'warm': (warm, build_negatives(warm, num_kinase, per_site_kinases, true_edges, RANDOM_SEED)),
-        'cold_kinase': (cold_k, build_negatives(cold_k, num_kinase, per_site_kinases, true_edges, RANDOM_SEED)),
+        'cold_kinase': (cold_k_test + cold_k_val, neg_kt + neg_kv),
         'cold_substrate': (cold_s, build_negatives(cold_s, num_kinase, per_site_kinases, true_edges, RANDOM_SEED)),
+        'cold_kinase_test_only': (cold_k_test, neg_kt),
+        'cold_kinase_val_only': (cold_k_val, neg_kv),
+        'cold_kinase_same_layer': (cold_k_test + cold_k_val, neg_kt_same + neg_kv_same),
+        'cold_kinase_test_only_same_layer': (cold_k_test, neg_kt_same),
+        'cold_kinase_val_only_same_layer': (cold_k_val, neg_kv_same),
     }
-    log.info("负样本: val %d，warm %d，cold-kinase %d，cold-substrate %d（各 1:1）"
-             % (len(val_neg), *(len(n) for _, n in test_sets.values())))
+    log.info("负样本（各 1:1）: val %d，warm %d，cold-kinase %d（=test 激酶 %d + val 激酶 %d），"
+             "cold-substrate %d"
+             % (len(val_neg), len(test_sets['warm'][1]), len(test_sets['cold_kinase'][1]),
+                len(neg_kt), len(neg_kv), len(test_sets['cold_substrate'][1])))
 
     # ---- 主管线全配置：similar_to 边、家族大组、模型构造、优化器 ----
     n_sim = add_esm_knn_edges(data, ESM_KNN_K, ESM_SIM_MIN)
