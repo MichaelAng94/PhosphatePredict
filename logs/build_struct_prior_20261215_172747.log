@@ -1,0 +1,28 @@
+[start] 2026-12-15 17:27:47 interp=/home/developer/miniconda3/bin/python
+参与合成的特征 ['SASA_Ratio', 'disorder_score', 'normalized_packing', 'relative_sasa']，零方差跳过 ['AvgDepth']
+位点 11826，命中 8434，多候选取均值 0
+先验已保存: /mnt/d/PhosphatePredict/origin_data/kinoplex_accessibility.npy，映射表: /mnt/d/PhosphatePredict/origin_data/kinoplex_site_map.csv
+	Command being timed: "/home/developer/miniconda3/bin/python data_prep/build_struct_prior.py"
+	User time (seconds): 11.51
+	System time (seconds): 1.20
+	Percent of CPU this job got: 132%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:09.62
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2332228
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 531585
+	Voluntary context switches: 3765
+	Involuntary context switches: 200
+	Swaps: 0
+	File system inputs: 174950
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+[exit] rc=0 2026-12-15 17:27:57

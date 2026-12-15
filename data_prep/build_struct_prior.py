@@ -21,6 +21,7 @@ import torch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ATLAS = os.path.join(ROOT, 'origin_data/kinoplex/Complete_KinoPlex_STY_Structural_Atlas.feather')
 GRAPH = os.path.join(ROOT, 'origin_data/joint_hetero_graph_motif.pt')
+SITE_MERS = os.path.join(ROOT, 'origin_data/kinoplex/site_mers.npz')
 E2G = os.path.join(ROOT, 'origin_data/mapping_epsd_to_gene.csv')
 SITE_MAP_OUT = os.path.join(ROOT, 'origin_data/kinoplex_site_map.csv')
 PRIOR_OUT = os.path.join(ROOT, 'origin_data/kinoplex_accessibility.npy')
@@ -31,6 +32,9 @@ ALPHA = 'ACDEFGHIKLMNPQRSTVWY'
 
 
 def load_graph_sites():
+    if os.path.exists(SITE_MERS):
+        z = np.load(SITE_MERS)
+        return [str(s) for s in z['sites']], [str(m) for m in z['mers']]
     data = torch.load(GRAPH, weights_only=False)
     sites = [str(s) for s in data['site'].node_names]
     mers = []
@@ -57,12 +61,16 @@ def main():
     atlas['aa'] = atlas['ResidueType'].astype(str).str.upper().str[0]
     atlas['mer'] = atlas['Motif'].astype(str).str.upper()
 
-    stat = {f: (atlas[f].mean(), atlas[f].std()) for f in FEATS}
-    atlas['score'] = 0.0
+    stat = {}
     for f in FEATS:
-        mu, sd = stat[f]
+        mu, sd = atlas[f].mean(), atlas[f].std()
+        if np.isfinite(sd) and sd > 0:
+            stat[f] = (mu, sd)
+    atlas['score'] = 0.0
+    for f, (mu, sd) in stat.items():
         atlas['score'] = atlas['score'] + (-1.0 if FLIP.get(f) else 1.0) * (atlas[f] - mu) / sd
-    atlas['score'] = atlas['score'] / len(FEATS)
+    atlas['score'] = atlas['score'] / max(len(stat), 1)
+    print(f'参与合成的特征 {sorted(stat)}，零方差跳过 {sorted(set(FEATS) - set(stat))}')
 
     by_key = {}
     for r in atlas.itertuples(index=False):
