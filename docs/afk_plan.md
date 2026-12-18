@@ -60,4 +60,17 @@ AFK 数据为 **CC BY-NC 4.0（非商用）**。学术对照与论文引用不�
 
 ## 改动记录
 
+- 2026-12-18 17:33（P0 完成）：两个 CSV 落盘，主表 1,587,501,608 B（与期望一致）、元数据 25,017 B。全程约 80 分钟，靠单连接续传跑完。
+- 2026-12-18 17:43（P1 跑通）：`~/miniconda3/bin/python -u data_prep/build_afk_matrix.py`，17 s。
+  - 修 bug：元数据真实列名是 `kinase_accession` / `kinase_group` / `kinase_family`，脚本按 `accession` / `group` / `family` 取会 AttributeError，已改三处（`load_kinases`）。
+  - 结果：图内 S/T 位点 7,000，AFK 激酶映射 363/372；读 211,888 行，定位 6,693 位点（95.6%）、**重复位点 0**；矩阵 (6693, 363) float32，**零 NaN**、值域 0.0028–0.7588；置信度分档 very high 1,952 / high 1,518 / medium 1,593 / low 1,209 / very low 421。
+  - 产物：`origin_data/afk_scores.npz`（7,094,213 B）、`origin_data/afk_site_map.csv`（360,543 B，6,693 行）。
+- 2026-12-18 16:10–17:05（P0 下载实测，未改代码）：多次中断重连，脚本逻辑正常，瓶颈在网络。
+  - 连通性：`ftp.ebi.ac.uk` → `193.62.193.165`（hl-xfer-public.ebi.ac.uk），RTT 平均 255 ms（233–305），**丢包 5%（20 包丢 1）**；服务端 `Accept-Ranges: bytes`，支持续传。
+  - 单连接实测：0.88 MB/s（16:33 最好窗口）→ 0.27 MB/s（16:40）→ 57 KB/s（16:53）→ 70 KB/s（17:00）。波动近 15 倍，符合丢包限制的 TCP 特征。
+  - 并行实测：16:31 六路合计 0.5–0.7 MB/s（不如单路）；16:56 四路/八路**瞬间失败（0 字节，rc≠0）**，服务端拒绝并发。Zenodo 那套多段 Range 并行在这里不成立。
+  - WSL 写 `/mnt/d` vs 写 ext4 无明显差别；`net.core.rmem_max`=4 MB、`tcp_rmem` 上限 32 MB，非本地缓冲区瓶颈；Windows 宿主侧 HTTPS 451 KB/s、HTTP 116 KB/s，不比 WSL 快。
+  - 现状：`.part` 已 181,888,120 B（11.5%），断点续传有效；按 100 KB/s 估剩余约 4 小时，按 400 KB/s 约 1 小时。
+  - 结论：无镜像可用（仅 EMBL-EBI 托管）。本地唯一可试的杠杆是换 BBR 拥塞控制（`tcp_bbr.ko` 在内核模块目录，需 sudo `modprobe` + `sysctl`），CUBIC 在 5% 丢包下被压到几十 KB/s。其余只能单连接挂机或走代理。
 - 2026-12-18：P0–P2 代码完成，未运行。新增 `data_prep/download_afk.py`、`data_prep/build_afk_matrix.py`；扩展 `comparison/score_full_data.py` 的 `map_afk` / `eval_afk`；原始文件与 NPZ 已加入 gitignore。同池对照保留 DARKIN 全部候选位点，AFK 未覆盖分数按最低分处理；冷启动结果只写日志。
+

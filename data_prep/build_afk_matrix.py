@@ -67,13 +67,13 @@ def load_kinases():
     records = []
     seen = set()
     for r in meta.itertuples(index=False):
-        acc = str(r.accession).strip().upper()
+        acc = str(r.kinase_accession).strip().upper()
         sym = acc2sym.get(acc, '')
         node = sym if sym in nodes else sym2node.get(sym, '')
         if not node or node in seen:
             continue
         seen.add(node)
-        records.append((acc, node, str(r.group), str(r.family)))
+        records.append((acc, node, str(r.kinase_group), str(r.kinase_family)))
     if not records:
         raise RuntimeError('AFK 激酶元数据没有映射到任何图节点')
     return records, len(meta)
