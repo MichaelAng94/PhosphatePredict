@@ -1,0 +1,63 @@
+# AlphaFold Kinome 对照：计划与记录
+
+- 日期：2026-12-18
+- 输入：AlphaFold Database FTP `annotations/AlphaFold_Kinome/`（2026-12-10 发布）
+- 状态：P0–P2 代码已完成，未运行；P3 待 WSL 结果。
+
+## 数据源
+
+AlphaFold Kinome（AFK）：Google DeepMind 的 AF3 衍生模型（Basu et al., "Structure-based prediction of kinase signalling across evolution"，bioRxiv 2026-12-10，与 Francis Crick Institute / Paul Nurse 实验室合作）。对每个实验观测的 S/T 磷酸化位点，将激酶 + 全长底物 + Mg²⁺/ADP 辅因子一起做 3D 结构建模，输出该生物体全部 S/T 激酶的校准磷酸化概率排序。六物种共约 1.55 亿条激酶-位点预测，公开发布于 AlphaFold Database（**CC BY-NC 4.0，禁商用**；模型权重不公开）。
+
+论文口径数字（人类）：372 个活性 S/T 激酶上，留出位点真激酶**中位秩 12**（湿实验室肽库筛选为 33）；Very High trust 层中位秩 5；裂变酵母零样本（约 10 亿年分化）中位秩 4。论文自报优于肽库筛选与领先序列模型。
+
+FTP 文件（human，本对照用）：
+
+| 文件 | 大小 | 内容 |
+|---|---|---|
+| `afk_phosphosite_kinase_prediction_score.csv` | 1,587,501,608 B（1.5 GB） | 每行一个位点：`substrate_accession`（UniProt）/ `unp_residue_number`（1-based）/ `unp_residue_name`（S/T）/ `kinase_scores`（JSON，该生物体全部激酶的校准概率）/ `site_prediction_confidence`（ETD@10）/ `confidence_classification`（very low–very high 五档） |
+| `afk_predicted_kinase_metadata.csv` | 25,017 B | 372 个激酶：accession / name / group / family |
+
+位点源 = UniProtKB + EPSD 实验观测 S/T 位点（与本图同源）。FTP 含全量未过滤矩阵（网站仅展示 rank≤10）。
+
+## 与本项目的关系
+
+任务与本模型完全同构：给定观测磷酸化位点、对全部激酶排序、含冷启动激酶。AFK 是纯结构路线（3D 对接契合度）的最强代表，与本模型（图 + ESM + 检索谱 + KL motif）路线独立——第五个外部基准，也是唯一一个 SOTA 级正面对手。映射比前四个基准干净：`substrate_accession` 即 UniProt 号、`unp_residue_number` 1-based，经仓内 `mapping_epsd_to_gene.csv` 反查直连 EPSD 位点。
+
+覆盖预估（本地实测）：图 S/T 位点 9,804 个中 7,193 个在 EPSD→UniProt 映射域内；AFK 372 激酶经 HGNC 表映射进图 294 个。真实命中率以 AFK 实际位点集为准，P1 跑完出数。
+
+结构先验轮（docs/structure_reference.md，st≈0）与 AFK 的关系补注：本图实验证明 AlphaFold 结构特征用于**位点可及性**（池内判别）无信号；AFK 把结构用于**激酶-底物对的 3D 交互建模**（另一条路）拿到了中位秩 12。两者合起来说明结构信息的价值在对接契合度而非位点展示度——本对照即"图+ESM+检索谱+KL vs 3D 对接"的正面测试。
+
+## 计划
+
+**P0 下载脚本**
+- 新增 `data_prep/download_afk.py`：断点续传 + 大小校验（1,587,501,608 B）+ 激酶元数据（25,017 B），落 `origin_data/afk/`（gitignore，原始数据不进仓）。脚本生成后由用户在 WSL 执行。
+
+**P1 AFK 矩阵构建（物理限制）**
+- 读 1.5 GB CSV（pandas + JSON 列逐行解析，conda 解释器），`substrate_accession` + `unp_residue_number` → EPSD 位点（`mapping_epsd_to_gene.csv` 反查 + 位置对位；同 acc 多 EPSD 时取命中者）；`kinase_scores` 的激酶 accession → HGNC → 图节点（与 SAGEPhos/DARKIN 同链路）。
+- 输出 `origin_data/afk_scores.npz`（稀疏或半稠密存储：定位位点 × 映射激酶的校准概率矩阵 + 位点/激键名）与 `origin_data/afk_site_map.csv`。单脚本 `data_prep/build_afk_matrix.py`，与 KinoPlex 轮同款。
+
+**P2 对照打分（两种口径）**
+- **口径 A 同池 macro AP 对撞（主）**：复用 DARKIN 完整候选口径——同一实验注释候选池（6,996 位点、330 激酶）上，AFK 校准概率与模型分数各算逐激酶 AP，输出对照表（本模型 0.609 已在案）。暗激酶切片、冷启动切片单列；AFK 的 confidence_classification 可作分层列。
+- **口径 B 逐对一致性（辅）**：图内全部可定位 S/T 位点 × 294 映射激酶（约 210 万对）上两种方法的秩相关（Spearman，逐位点）与 Top-K 重叠；输出 `comparison/afk_agreement.csv`（逐位点相关分布）。
+- 扩展 `comparison/score_full_data.py` 增 `map_afk` / `eval_afk`；现有四数据集流程不变。输出 `comparison/afk_eval_metrics.csv` 与 `comparison/afk_per_kinase.csv`。
+- 中位秩口径（论文报 12）：在 DARKIN 正例对上算两种方法把真激酶排在第几，直接对话论文数字。
+
+**P3 分析与记录**
+- 结果写入本文档；内部口径（训练层切片、与图训练边重叠率）只进文档不进输出文件。
+- 日志只报计数与指标；注释、日志、输出不出现划分类字样。
+
+**WSL 运行顺序**
+
+1. `python3 data_prep/download_afk.py`（用户执行，1.5 GB，断点续传）
+2. `~/miniconda3/bin/python data_prep/build_afk_matrix.py`（读 CSV 用 conda 侧 pyarrow/pandas）
+3. `python3 comparison/score_full_data.py`（五数据集一次出全）
+
+每步执行后立即在"改动记录"追加：时间、确切命令、关键输出、产物路径与校验值。
+
+## 许可注意
+
+AFK 数据为 **CC BY-NC 4.0（非商用）**。学术对照与论文引用不受影响；若本项目衍生成果涉及商业用途，引用 AFK 数字时须注明许可差异。
+
+## 改动记录
+
+- 2026-12-18：P0–P2 代码完成，未运行。新增 `data_prep/download_afk.py`、`data_prep/build_afk_matrix.py`；扩展 `comparison/score_full_data.py` 的 `map_afk` / `eval_afk`；原始文件与 NPZ 已加入 gitignore。同池对照保留 DARKIN 全部候选位点，AFK 未覆盖分数按最低分处理；冷启动结果只写日志。

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-用定稿 checkpoint 对四份完整数据全量打分。
+用定稿 checkpoint 对四份完整数据全量打分，并与 AFK 做同池对照。
 
 数据：CoPheeKSA 正/负样本全表；origin_data/sagephos 三个 CSV 合并；
       comparison/darkin/Formatted_Kinase_Substrate_Dataset.csv 全表；
-      origin_data/kinoplex_assign_pairs.csv（data_prep/build_kinoplex_assign.py 产出）。
+      origin_data/kinoplex_assign_pairs.csv（data_prep/build_kinoplex_assign.py 产出）；
+      origin_data/afk_scores.npz（data_prep/build_afk_matrix.py 产出）。
 全部行参与，不去重、不筛选；映射到图节点的样本参与打分，日志报总数与打分数。
 输出：comparison/full_eval_metrics.csv（每数据集一行）
       comparison/full_eval_predictions.csv（dataset / kinase / site / label / pred）
@@ -14,6 +15,9 @@
       comparison/darkin_vs_paper.csv（DARKIN macro AP 论文对照）
       comparison/kinoplex_per_kinase.csv（KinoPlex 逐激酶 AP）
       comparison/kinoplex_eval_metrics.csv（KinoPlex 汇总）
+      comparison/afk_eval_metrics.csv（AFK 同池对照与一致性汇总）
+      comparison/afk_per_kinase.csv（AFK 同池逐激酶对照）
+      comparison/afk_agreement.csv（AFK 逐位点一致性）
 用法（WSL 项目根目录）：python3 comparison/score_full_data.py [--ckpt model/xxx.pt]
 日志：logs/full_eval_<时间戳>.log
 """
@@ -56,6 +60,7 @@ DARKIN_MER = 15
 DARKIN_ALIASES = {'STK39': 'STLK3'}
 KINOPLEX_PAIRS = str(PROJECT_ROOT / 'origin_data/kinoplex_assign_pairs.csv')
 KINOPLEX_POOL = str(PROJECT_ROOT / 'origin_data/kinoplex_pool_sites.csv')
+AFK_NPZ = str(PROJECT_ROOT / 'origin_data/afk_scores.npz')
 PAPER_DARKIN_AP = [
     ('SaProt (cls)', 0.1800, '论文测试折 · BZSM+Family+Group+EC'),
     ('Esm1B (cls)', 0.1769, '论文测试折 · BZSM+Family+Group+EC'),
@@ -95,11 +100,11 @@ def calibration_threshold():
 
 def load_scorer(ckpt):
     with quiet_cmp():
-        data, dims, family_group_map, retrieval_log, _ = cmp.build_protocol()
+        data, dims, family_group_map, retrieval_log, split = cmp.build_protocol()
         model = cmp.load_model(ckpt, dims, family_group_map, retrieval_log)
         model.kl_profile = cmp.load_kl_profile()
         model.struct_access = cmp.load_struct_access()
-    return data, model
+    return data, model, split
 
 
 def hgnc_acc2sym():
@@ -319,7 +324,9 @@ def eval_darkin(model, data, mapped, threshold, kinase_names):
     vs = [dict(method='本模型（完整候选口径）', macro_ap=summary['macro_ap'],
                note='全部定位激酶 × 全部定位位点')]
     vs += [dict(method=m, macro_ap=v, note=n) for m, v, n in PAPER_DARKIN_AP]
-    return ap_df, pd.DataFrame([summary]), pd.DataFrame(vs)
+    context = dict(kidx_list=kidx_list, cand_sites=cand_sites, matrix=matrix,
+                   row_of=row_of, col_of=col_of, positives=positives, dark_of=dark_of)
+    return ap_df, pd.DataFrame([summary]), pd.DataFrame(vs), context
 
 
 def map_kinoplex(kinase_to_idx, site_to_idx):
@@ -393,6 +400,200 @@ def eval_kinoplex(model, data, mapped, threshold, kinase_names):
     return ap_df, pd.DataFrame([summary]), rows
 
 
+def map_afk(kinase_to_idx, site_to_idx):
+    if not os.path.exists(AFK_NPZ):
+        log.warning(f"AFK 矩阵不存在，跳过: {AFK_NPZ}")
+        return None
+    with np.load(AFK_NPZ, allow_pickle=False) as z:
+        kinases = [str(x) for x in z['kinases']]
+        sites = [str(x) for x in z['sites']]
+        kcols = [i for i, k in enumerate(kinases) if k in kinase_to_idx]
+        srows = [i for i, s in enumerate(sites) if s in site_to_idx]
+        if not kcols or not srows:
+            return None
+        scores = np.asarray(z['scores'], dtype=np.float32)[np.ix_(srows, kcols)]
+        mapped = {
+            'scores': scores,
+            'kinases': [kinases[i] for i in kcols],
+            'sites': [sites[i] for i in srows],
+            'kinase_idx': np.asarray([kinase_to_idx[kinases[i]] for i in kcols], dtype=np.int64),
+            'site_idx': np.asarray([site_to_idx[sites[i]] for i in srows], dtype=np.int64),
+            'accessions': [str(x) for x in z['kinase_accessions'][kcols]],
+            'confidence': np.asarray(z['site_prediction_confidence'], dtype=np.float32)[srows],
+            'confidence_class': np.asarray(z['confidence_classification'], dtype=str)[srows],
+            'n_input_kinases': len(kinases), 'n_input_sites': len(sites),
+        }
+    mapped['kpos'] = {int(k): i for i, k in enumerate(mapped['kinase_idx'])}
+    mapped['spos'] = {int(s): i for i, s in enumerate(mapped['site_idx'])}
+    mapped['acc_of_kidx'] = {int(k): a for k, a in zip(mapped['kinase_idx'], mapped['accessions'])}
+    return mapped
+
+
+def tied_ranks(x):
+    order = np.argsort(x, kind='stable')
+    sorted_x = x[order]
+    ranks = np.empty(len(x), dtype=np.float64)
+    start = 0
+    for end in range(1, len(x) + 1):
+        if end == len(x) or sorted_x[end] != sorted_x[start]:
+            ranks[order[start:end]] = (start + end + 1) / 2.0
+            start = end
+    return ranks
+
+
+def spearman(x, y):
+    rx, ry = tied_ranks(x), tied_ranks(y)
+    rx = rx - rx.mean()
+    ry = ry - ry.mean()
+    denom = np.sqrt(np.dot(rx, rx) * np.dot(ry, ry))
+    return float(np.dot(rx, ry) / denom) if denom > 0 else np.nan
+
+
+def top_overlap(x, y, k):
+    k = min(k, len(x))
+    a = set(np.argsort(-x, kind='stable')[:k])
+    b = set(np.argsort(-y, kind='stable')[:k])
+    return len(a & b) / k
+
+
+def rank_of(column, row):
+    target = column[row]
+    return float(1 + np.sum(column > target) + 0.5 * (np.sum(column == target) - 1))
+
+
+def rank_metrics(frame):
+    out = {}
+    for method in ('model', 'afk'):
+        ranks = frame[f'{method}_rank'].to_numpy(dtype=float)
+        out[f'{method}_median_rank'] = float(np.median(ranks)) if len(ranks) else np.nan
+        for k in (1, 5, 10):
+            out[f'{method}_top{k}'] = float((ranks <= k).mean()) if len(ranks) else np.nan
+    return out
+
+
+def eval_afk(model, data, mapped, darkin_context, full_model_macro, kinase_names, split):
+    if mapped is None:
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+    kidx_list = darkin_context['kidx_list']
+    cand_sites = darkin_context['cand_sites']
+    model_matrix = darkin_context['matrix']
+    row_of, col_of = darkin_context['row_of'], darkin_context['col_of']
+    positives = darkin_context['positives']
+    common_k = [k for k in kidx_list if k in mapped['kpos']]
+    if not common_k:
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+    common_sites = [s for s in cand_sites if s in mapped['spos']]
+
+    model_sub = model_matrix[[row_of[k] for k in common_k], :]
+    afk_sub = np.full(model_sub.shape, np.nan, dtype=np.float32)
+    source_scores = mapped['scores'][np.ix_([mapped['spos'][s] for s in common_sites],
+                                            [mapped['kpos'][k] for k in common_k])].T
+    afk_sub[np.ix_(np.arange(len(common_k)), [col_of[s] for s in common_sites])] = source_scores
+    afk_sub = np.where(np.isfinite(afk_sub), afk_sub, -1.0)
+    common_row = {k: i for i, k in enumerate(common_k)}
+
+    pair_records = []
+    conf_of_site = {int(s): str(c) for s, c in zip(mapped['site_idx'], mapped['confidence_class'])}
+    for k in common_k:
+        i = common_row[k]
+        for s in sorted(positives[k]):
+            j = col_of[s]
+            pair_records.append({
+                'kinase_idx': k, 'site_idx': s,
+                'model_rank': rank_of(model_sub[:, j], i),
+                'afk_rank': rank_of(afk_sub[:, j], i),
+                'confidence': conf_of_site.get(s, 'unmapped'),
+            })
+    pair_df = pd.DataFrame(pair_records)
+
+    per_k = []
+    for k in common_k:
+        i = common_row[k]
+        y = np.zeros(len(cand_sites), dtype=np.int8)
+        y[[col_of[s] for s in positives[k]]] = 1
+        pairs = pair_df[pair_df['kinase_idx'] == k]
+        acc = mapped['acc_of_kidx'].get(k, '')
+        per_k.append({
+            'kinase_idx': k, 'kinase': kinase_names[k], 'uniprot': acc,
+            'is_dark': int(darkin_context['dark_of'].get(acc) == '1'),
+            'n_pos': len(positives[k]),
+            'n_pos_afk': sum(s in mapped['spos'] for s in positives[k]),
+            'model_ap': float(average_precision_score(y, model_sub[i])),
+            'afk_ap': float(average_precision_score(y, afk_sub[i])),
+            **rank_metrics(pairs),
+        })
+    per_k = pd.DataFrame(per_k)
+
+    def summary_row(section, label, kinases, pairs, full_ap=np.nan):
+        row = {
+            'section': section, 'slice': label, 'n_kinases': len(kinases),
+            'n_pos': len(pairs), 'n_candidate_sites': len(cand_sites),
+            'n_afk_sites': len(common_sites), 'model_macro_ap_all': full_ap,
+        }
+        if len(kinases):
+            row.update({
+                'model_macro_ap': float(kinases['model_ap'].mean()),
+                'afk_macro_ap': float(kinases['afk_ap'].mean()),
+                'model_median_ap': float(kinases['model_ap'].median()),
+                'afk_median_ap': float(kinases['afk_ap'].median()),
+            })
+        row.update(rank_metrics(pairs))
+        return row
+
+    summary = [summary_row('darkin', 'all', per_k, pair_df, full_model_macro)]
+    for label, mask in (('dark', per_k['is_dark'] == 1), ('non_dark', per_k['is_dark'] == 0)):
+        ks = per_k[mask]
+        summary.append(summary_row('darkin', label, ks,
+                                   pair_df[pair_df['kinase_idx'].isin(ks['kinase_idx'])]))
+    for label, pairs in pair_df.groupby('confidence'):
+        row = {'section': 'confidence', 'slice': str(label),
+               'n_kinases': pairs['kinase_idx'].nunique(), 'n_pos': len(pairs),
+               'n_candidate_sites': len(cand_sites), 'n_afk_sites': len(common_sites)}
+        row.update(rank_metrics(pairs))
+        summary.append(row)
+
+    layer_of = cmp.kinase_layer_table(split)
+    cold = per_k[per_k['kinase_idx'].map(lambda k: layer_of.get(k) != 'train')]
+    cold_pairs = pair_df[pair_df['kinase_idx'].isin(cold['kinase_idx'])]
+    cold_row = summary_row('darkin', 'cold', cold, cold_pairs)
+    log.info(f"AFK 冷启动: 激酶 {len(cold)}，模型 macro AP {cold_row.get('model_macro_ap', np.nan):.4f}，"
+             f"AFK macro AP {cold_row.get('afk_macro_ap', np.nan):.4f}，"
+             f"模型中位秩 {cold_row['model_median_rank']:.1f}，AFK 中位秩 {cold_row['afk_median_rank']:.1f}")
+
+    nk, ns = len(mapped['kinase_idx']), len(mapped['site_idx'])
+    mat_df = pd.DataFrame({'kinase_idx': np.repeat(mapped['kinase_idx'], ns),
+                           'site_idx': np.tile(mapped['site_idx'], nk)})
+    with quiet_cmp():
+        preds = cmp.score_samples(model, data, mat_df)
+    model_full = np.asarray(preds, dtype=np.float64).reshape(nk, ns)
+    afk_full = mapped['scores'].T
+    agreement = []
+    for j, site in enumerate(mapped['sites']):
+        valid = np.isfinite(afk_full[:, j]) & np.isfinite(model_full[:, j])
+        n = int(valid.sum())
+        if n < 3:
+            continue
+        x, y = model_full[valid, j], afk_full[valid, j]
+        agreement.append({
+            'site': site, 'n_kinases': n, 'spearman': spearman(x, y),
+            'top1_match': int(np.argmax(x) == np.argmax(y)),
+            'top5_overlap': top_overlap(x, y, 5), 'top10_overlap': top_overlap(x, y, 10),
+            'site_prediction_confidence': float(mapped['confidence'][j]),
+            'confidence_classification': str(mapped['confidence_class'][j]),
+        })
+    agreement = pd.DataFrame(agreement)
+    if not agreement.empty:
+        summary.append({
+            'section': 'agreement', 'slice': 'all', 'n_pos': len(agreement),
+            'mean_spearman': float(agreement['spearman'].mean()),
+            'median_spearman': float(agreement['spearman'].median()),
+            'top1_match': float(agreement['top1_match'].mean()),
+            'mean_top5_overlap': float(agreement['top5_overlap'].mean()),
+            'mean_top10_overlap': float(agreement['top10_overlap'].mean()),
+        })
+    return per_k.drop(columns=['kinase_idx']), pd.DataFrame(summary), agreement
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -402,7 +603,7 @@ def main():
 
     ckpt = args.ckpt or cmp.DEFAULT_CKPT
     threshold = calibration_threshold()
-    data, model = load_scorer(ckpt)
+    data, model, split = load_scorer(ckpt)
     kinase_names = list(data['kinase'].node_names)
     site_names = list(data['site'].node_names)
     kinase_to_idx = {n: i for i, n in enumerate(kinase_names)}
@@ -414,21 +615,31 @@ def main():
     sag_rows, sag_total = map_sagephos(kinase_to_idx, site_to_idx, site_mers, site_names)
     darkin_mapped = map_darkin(kinase_to_idx, site_to_idx, site_mers)
     kinoplex_mapped = map_kinoplex(kinase_to_idx, site_to_idx)
+    afk_mapped = map_afk(kinase_to_idx, site_to_idx)
     log.info(f"CoPheeKSA: 总 {ksa_total}，打分 {len(ksa_rows)}")
     log.info(f"SAGEPhos: 总 {sag_total}，打分 {len(sag_rows)}")
     log.info(f"DARKIN: 总 {darkin_mapped[1]}，打分 {len(darkin_mapped[0])}")
     log.info(f"KinoPlex: 总 {kinoplex_mapped[1]}，打分 {len(kinoplex_mapped[0])}")
+    if afk_mapped is not None:
+        log.info(f"AFK: 位点 {len(afk_mapped['sites'])}/{afk_mapped['n_input_sites']}，"
+                 f"激酶 {len(afk_mapped['kinases'])}/{afk_mapped['n_input_kinases']}")
 
     score_rows(model, data, ksa_rows)
     score_rows(model, data, sag_rows)
-    darkin_ap, darkin_summary, darkin_vs = eval_darkin(model, data, darkin_mapped,
-                                                      threshold, kinase_names)
+    darkin_ap, darkin_summary, darkin_vs, darkin_context = eval_darkin(
+        model, data, darkin_mapped, threshold, kinase_names)
     for line in darkin_summary.to_string(index=False).splitlines():
         log.info(line)
     kinoplex_ap, kinoplex_summary, kinoplex_rows = eval_kinoplex(
         model, data, kinoplex_mapped, threshold, kinase_names)
     if not kinoplex_summary.empty:
         for line in kinoplex_summary.to_string(index=False).splitlines():
+            log.info(line)
+    afk_per_k, afk_summary, afk_agreement = eval_afk(
+        model, data, afk_mapped, darkin_context, darkin_summary.iloc[0]['macro_ap'],
+        kinase_names, split)
+    if not afk_summary.empty:
+        for line in afk_summary.to_string(index=False).splitlines():
             log.info(line)
 
     detail = pd.DataFrame(ksa_rows + sag_rows)
@@ -459,6 +670,11 @@ def main():
     if not kinoplex_ap.empty:
         kinoplex_ap.to_csv(os.path.join(OUT_DIR, 'kinoplex_per_kinase.csv'), index=False)
         kinoplex_summary.to_csv(os.path.join(OUT_DIR, 'kinoplex_eval_metrics.csv'), index=False)
+    if not afk_summary.empty:
+        afk_per_k.to_csv(os.path.join(OUT_DIR, 'afk_per_kinase.csv'), index=False)
+        afk_summary.to_csv(os.path.join(OUT_DIR, 'afk_eval_metrics.csv'), index=False)
+        afk_agreement.to_csv(os.path.join(OUT_DIR, 'afk_agreement.csv'), index=False)
+        log.info(f"AFK 结果已保存: {OUT_DIR}/afk_eval_metrics.csv, afk_per_kinase.csv, afk_agreement.csv")
     log.info(f"结果已保存: {OUT_DIR}/full_eval_metrics.csv, full_eval_predictions.csv, "
              f"darkin_macro_ap.csv, darkin_eval_metrics.csv, darkin_vs_paper.csv, "
              f"kinoplex_per_kinase.csv, kinoplex_eval_metrics.csv")

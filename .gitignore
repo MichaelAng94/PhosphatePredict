@@ -7,3 +7,5 @@ origin_data/RegPhos.txt
 *.pyc
 origin_data/all_windows.fasta
 origin_data/joint_hetero_graph_motif_esmc.pt
+/origin_data/afk/
+/origin_data/afk_scores.npz
