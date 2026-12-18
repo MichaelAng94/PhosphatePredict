@@ -1,0 +1,6 @@
+[09:36:19] 背景集 S/T 位点 1468204（atlas 全部位点 1757808）
+[09:36:21] 候选池: 可磷酸化键 448654，图位点命中 4699
+[09:36:21] 激酶映射 265 条（表 303 行）
+[09:36:36] 激酶 265 个，99 百分位阈值中位 2.98、范围 [0.84, 5.46]（log2 分数）
+[09:36:37] 归属对 42952，逐激酶归属数中位 137、范围 [7, 537]
+[09:36:37] 输出: /mnt/d/PhosphatePredict/origin_data/kinoplex_assign_pairs.csv，/mnt/d/PhosphatePredict/origin_data/kinoplex_pool_sites.csv，耗时 20s
