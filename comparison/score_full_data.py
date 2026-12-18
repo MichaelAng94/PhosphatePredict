@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-用定稿 checkpoint 对三份完整数据全量打分。
+用定稿 checkpoint 对四份完整数据全量打分。
 
 数据：CoPheeKSA 正/负样本全表；origin_data/sagephos 三个 CSV 合并；
-      comparison/darkin/Formatted_Kinase_Substrate_Dataset.csv 全表。
+      comparison/darkin/Formatted_Kinase_Substrate_Dataset.csv 全表；
+      origin_data/kinoplex_assign_pairs.csv（data_prep/build_kinoplex_assign.py 产出）。
 全部行参与，不去重、不筛选；映射到图节点的样本参与打分，日志报总数与打分数。
 输出：comparison/full_eval_metrics.csv（每数据集一行）
       comparison/full_eval_predictions.csv（dataset / kinase / site / label / pred）
       comparison/darkin_macro_ap.csv（DARKIN 逐激酶 AP）
       comparison/darkin_eval_metrics.csv（DARKIN 汇总）
       comparison/darkin_vs_paper.csv（DARKIN macro AP 论文对照）
+      comparison/kinoplex_per_kinase.csv（KinoPlex 逐激酶 AP）
+      comparison/kinoplex_eval_metrics.csv（KinoPlex 汇总）
 用法（WSL 项目根目录）：python3 comparison/score_full_data.py [--ckpt model/xxx.pt]
 日志：logs/full_eval_<时间戳>.log
 """
@@ -51,6 +54,8 @@ OUT_DIR = str(PROJECT_ROOT / 'comparison')
 SAGE_MER = 11
 DARKIN_MER = 15
 DARKIN_ALIASES = {'STK39': 'STLK3'}
+KINOPLEX_PAIRS = str(PROJECT_ROOT / 'origin_data/kinoplex_assign_pairs.csv')
+KINOPLEX_POOL = str(PROJECT_ROOT / 'origin_data/kinoplex_pool_sites.csv')
 PAPER_DARKIN_AP = [
     ('SaProt (cls)', 0.1800, '论文测试折 · BZSM+Family+Group+EC'),
     ('Esm1B (cls)', 0.1769, '论文测试折 · BZSM+Family+Group+EC'),
@@ -317,6 +322,77 @@ def eval_darkin(model, data, mapped, threshold, kinase_names):
     return ap_df, pd.DataFrame([summary]), pd.DataFrame(vs)
 
 
+def map_kinoplex(kinase_to_idx, site_to_idx):
+    if not (os.path.exists(KINOPLEX_PAIRS) and os.path.exists(KINOPLEX_POOL)):
+        log.warning(f"KinoPlex 归属文件不存在，跳过: {KINOPLEX_PAIRS}")
+        return [], 0, []
+    pairs = pd.read_csv(KINOPLEX_PAIRS, dtype=str)
+    pool = pd.read_csv(KINOPLEX_POOL, dtype=str)
+    total = len(pairs)
+    pool_idx = sorted(site_to_idx[s] for s in pool['site'] if s in site_to_idx)
+    rows = []
+    for r in pairs.itertuples(index=False):
+        kidx = kinase_to_idx.get(str(r.kinase))
+        sidx = site_to_idx.get(str(r.site))
+        if kidx is None or sidx is None:
+            continue
+        rows.append(dict(dataset='kinoplex', kinase=str(r.kinase), site=str(r.site),
+                         label=1, kinase_idx=kidx, site_idx=sidx))
+    return rows, total, pool_idx
+
+
+def eval_kinoplex(model, data, mapped, threshold, kinase_names):
+    rows, total, pool_idx = mapped
+    if not rows:
+        return pd.DataFrame(), pd.DataFrame(), rows
+    positives = {}
+    for r in rows:
+        positives.setdefault(r['kinase_idx'], set()).add(r['site_idx'])
+    kidx_list = sorted(positives)
+    nk, ns = len(kidx_list), len(pool_idx)
+    mat_df = pd.DataFrame({'kinase_idx': np.repeat(np.asarray(kidx_list, dtype=np.int64), ns),
+                           'site_idx': np.tile(np.asarray(pool_idx, dtype=np.int64), nk)})
+    with quiet_cmp():
+        preds = cmp.score_samples(model, data, mat_df)
+    matrix = np.asarray(preds, dtype=np.float64).reshape(nk, ns)
+    row_of = {k: i for i, k in enumerate(kidx_list)}
+    col_of = {s: j for j, s in enumerate(pool_idx)}
+    for r in rows:
+        r['pred'] = float(matrix[row_of[r['kinase_idx']], col_of[r['site_idx']]])
+
+    meta = pd.read_csv(os.path.join(DARKIN_DIR, 'Curated_557_kinase_dataset.csv'),
+                       dtype=str, low_memory=False)
+    dark_of_acc = dict(zip(meta['Entry'], meta['IDG_dark']))
+    acc_of_sym = {}
+    for acc, sym in zip(meta['Entry'], meta['HGNC_name']):
+        if pd.notna(sym):
+            acc_of_sym.setdefault(str(sym), str(acc))
+
+    per_k = []
+    for kidx in kidx_list:
+        sym = kinase_names[kidx]
+        acc = acc_of_sym.get(sym, '')
+        y = np.zeros(ns)
+        y[[col_of[s] for s in positives[kidx]]] = 1
+        per_k.append({
+            'kinase': sym, 'uniprot': acc, 'is_dark': int(dark_of_acc.get(acc) == '1'),
+            'n_assigned': len(positives[kidx]),
+            'ap': float(average_precision_score(y, matrix[row_of[kidx]])),
+        })
+    ap_df = pd.DataFrame(per_k)
+
+    scores = np.array([r['pred'] for r in rows])
+    summary = {
+        'dataset': 'kinoplex', 'n_pairs': total, 'n_scored': len(rows),
+        'threshold': threshold,
+        'hit_rate_05': float((scores > 0.5).mean()),
+        'hit_rate_cal': float((scores > threshold).mean()),
+        'macro_ap': float(ap_df['ap'].mean()), 'median_ap': float(ap_df['ap'].median()),
+        'n_ap_kinases': len(ap_df), 'n_candidate_sites': ns,
+    }
+    return ap_df, pd.DataFrame([summary]), rows
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -337,9 +413,11 @@ def main():
     ksa_rows, ksa_total = map_copheeksa(kinase_to_idx, site_to_idx)
     sag_rows, sag_total = map_sagephos(kinase_to_idx, site_to_idx, site_mers, site_names)
     darkin_mapped = map_darkin(kinase_to_idx, site_to_idx, site_mers)
+    kinoplex_mapped = map_kinoplex(kinase_to_idx, site_to_idx)
     log.info(f"CoPheeKSA: 总 {ksa_total}，打分 {len(ksa_rows)}")
     log.info(f"SAGEPhos: 总 {sag_total}，打分 {len(sag_rows)}")
     log.info(f"DARKIN: 总 {darkin_mapped[1]}，打分 {len(darkin_mapped[0])}")
+    log.info(f"KinoPlex: 总 {kinoplex_mapped[1]}，打分 {len(kinoplex_mapped[0])}")
 
     score_rows(model, data, ksa_rows)
     score_rows(model, data, sag_rows)
@@ -347,6 +425,11 @@ def main():
                                                       threshold, kinase_names)
     for line in darkin_summary.to_string(index=False).splitlines():
         log.info(line)
+    kinoplex_ap, kinoplex_summary, kinoplex_rows = eval_kinoplex(
+        model, data, kinoplex_mapped, threshold, kinase_names)
+    if not kinoplex_summary.empty:
+        for line in kinoplex_summary.to_string(index=False).splitlines():
+            log.info(line)
 
     detail = pd.DataFrame(ksa_rows + sag_rows)
     metrics = []
@@ -367,14 +450,18 @@ def main():
     for line in result.to_string(index=False).splitlines():
         log.info(line)
     result.to_csv(os.path.join(OUT_DIR, 'full_eval_metrics.csv'), index=False)
-    pd.DataFrame(ksa_rows + sag_rows + darkin_mapped[0])[
+    pd.DataFrame(ksa_rows + sag_rows + darkin_mapped[0] + kinoplex_rows)[
         ['dataset', 'kinase', 'site', 'label', 'pred']].to_csv(
         os.path.join(OUT_DIR, 'full_eval_predictions.csv'), index=False)
     darkin_ap.to_csv(os.path.join(OUT_DIR, 'darkin_macro_ap.csv'), index=False)
     darkin_summary.to_csv(os.path.join(OUT_DIR, 'darkin_eval_metrics.csv'), index=False)
     darkin_vs.to_csv(os.path.join(OUT_DIR, 'darkin_vs_paper.csv'), index=False)
+    if not kinoplex_ap.empty:
+        kinoplex_ap.to_csv(os.path.join(OUT_DIR, 'kinoplex_per_kinase.csv'), index=False)
+        kinoplex_summary.to_csv(os.path.join(OUT_DIR, 'kinoplex_eval_metrics.csv'), index=False)
     log.info(f"结果已保存: {OUT_DIR}/full_eval_metrics.csv, full_eval_predictions.csv, "
-             f"darkin_macro_ap.csv, darkin_eval_metrics.csv, darkin_vs_paper.csv")
+             f"darkin_macro_ap.csv, darkin_eval_metrics.csv, darkin_vs_paper.csv, "
+             f"kinoplex_per_kinase.csv, kinoplex_eval_metrics.csv")
 
 
 if __name__ == '__main__':
