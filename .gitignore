@@ -10,3 +10,4 @@ origin_data/joint_hetero_graph_motif_esmc.pt
 /origin_data/afk/
 /origin_data/afk_scores.npz
 origin_data/Total.fasta
+prediction/validated_predictions.csv
