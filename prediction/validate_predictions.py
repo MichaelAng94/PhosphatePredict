@@ -22,6 +22,59 @@ OUTPUT_FILE = os.path.join(BASE_DIR, 'validated_predictions.csv')
 VALIDATION_FILE = os.path.join(BASE_DIR, 'uniprot_phosphorylation.tsv')
 MAPPING_FILE = os.path.join(os.path.dirname(BASE_DIR), 'origin_data', 'mapping_epsd_to_gene.csv')
 
+# UniProt "by XXX" 注名中的泛称/旧名 → 图节点名（键值均大写后匹配）
+KINASE_ALIASES = {
+    'PKA': ['PRKACA', 'PRKACB', 'PRKACG'],
+    'PKC-ALPHA': ['PRKCA'], 'PKC-BETA': ['PRKCB'], 'PKC-GAMMA': ['PRKCG'],
+    'PKC': ['PRKCA', 'PRKCB', 'PRKCG', 'PRKCQ', 'PRKCD', 'PRKCE', 'PRKCI', 'PRKCH', 'PRKCL', 'PRKCZ', 'PRKCQ'],
+    'CK2': ['CSNK2A1', 'CSNK2A2'],
+    'CKII': ['CSNK2A1', 'CSNK2A2'],
+    'AMPK': ['PRKAA1', 'PRKAA2'],
+    'AMPK-ALPHA': ['PRKAA1', 'PRKAA2'],
+    'GSK3-BETA': ['GSK3B'], 'GSK3B': ['GSK3B'],
+    'GSK-3': ['GSK3A', 'GSK3B'],
+    'PKB': ['AKT1', 'AKT2', 'AKT3'], 'PKB/AKT1': ['AKT1'], 'AKT': ['AKT1', 'AKT2', 'AKT3'],
+    'ERK': ['MAPK1', 'MAPK3'], 'ERK1': ['MAPK3'], 'ERK2': ['MAPK1'],
+    'RSK': ['RPS6KA1', 'RPS6KA2', 'RPS6KA3', 'RPS6KA4', 'RPS6KA5', 'RPS6KA6'],
+    'P38': ['MAPK11', 'MAPK12', 'MAPK13', 'MAPK14'],
+    'JNK': ['MAPK8', 'MAPK9', 'MAPK10'],
+    'CDK': ['CDK1', 'CDK2', 'CDK4', 'CDK5', 'CDK6', 'CDK7', 'CDK9'],
+    'MAPKAPK2': ['MAPKAPK2'], 'MAPKAP': ['MAPKAPK2', 'MAPKAPK3', 'MAPKAPK5'],
+    'CHK1': ['CHEK1'], 'CHK2': ['CHEK2'],
+    'ROCK': ['ROCK1', 'ROCK2'],
+    'BRSK': ['BRSK1', 'BRSK2'],
+    'MLK': ['MAP3K9', 'MAP3K10', 'MAP3K11'],
+    'IKK': ['CHUK', 'IKBKB', 'IKBKG'],
+    'PDK1': ['PDPK1'],
+    'SMG1': ['SMG1'], 'ATM': ['ATM'], 'ATR': ['ATR'], 'DNA-PK': ['PRKDC'], 'DNAPK': ['PRKDC'],
+    'SRC': ['SRC'], 'ABL': ['ABL1', 'ABL2'], 'FYN': ['FYN'], 'LYN': ['LYN'], 'LCK': ['LCK'],
+    'BARK': ['GRK2', 'GRK5'], 'GRK': ['GRK1', 'GRK2', 'GRK3', 'GRK4', 'GRK5', 'GRK6', 'GRK7'],
+    'CAMK2': ['CAMK2A', 'CAMK2B', 'CAMK2D', 'CAMK2G'], 'CAMK': ['CAMK1', 'CAMK2A', 'CAMK2B', 'CAMK2D', 'CAMK2G', 'CAMK4'],
+    'NEK': ['NEK1', 'NEK2', 'NEK3', 'NEK4', 'NEK6', 'NEK7', 'NEK9', 'NEK10', 'NEK11'],
+    'PLK': ['PLK1', 'PLK2', 'PLK3', 'PLK4'], 'POLO': ['PLK1'],
+    'STE20': ['MAP4K1', 'MAP4K2', 'MAP4K3', 'MAP4K4', 'MAP4K5', 'MAP4K6'],
+    'PAK': ['PAK1', 'PAK2', 'PAK3', 'PAK4', 'PAK5', 'PAK6'],
+    'MEK': ['MAP2K1', 'MAP2K2'], 'MEKK': ['MAP3K1', 'MAP3K2', 'MAP3K3', 'MAP3K4'],
+    'MKK': ['MAP2K3', 'MAP2K4', 'MAP2K6', 'MAP2K7'],
+    'VEGFR': ['KDR', 'FLT1', 'FLT4'], 'EGFR': ['EGFR'], 'FGFR': ['FGFR1', 'FGFR2', 'FGFR3', 'FGFR4'],
+    'INSULIN-RECEPTOR': ['INSR', 'INSRR'], 'PDGFR': ['PDGFRA', 'PDGFRB'], 'MET': ['MET'],
+    'TTBK': ['TTBK1', 'TTBK2'], 'MARK': ['MARK1', 'MARK2', 'MARK3', 'MARK4'],
+    'SIK': ['SIK1', 'SIK2', 'SIK3'], 'NUAK': ['NUAK1', 'NUAK2'],
+    'MST': ['STK3', 'STK4'], 'MST1': ['STK3'], 'MST2': ['STK4'],
+    'LATS': ['LATS1', 'LATS2'], 'TAO': ['TAOK1', 'TAOK2', 'TAOK3'],
+    'DAP': ['DAPK1', 'DAPK2', 'DAPK3'], 'DAPK': ['DAPK1', 'DAPK2', 'DAPK3'],
+    'IRAK': ['IRAK1', 'IRAK2', 'IRAK3', 'IRAK4'],
+    'RIPK': ['RIPK1', 'RIPK2', 'RIPK3', 'RIPK4'],
+    'TTK': ['TTK'], 'NEK2': ['NEK2'], 'SRPK': ['SRPK1', 'SRPK2', 'SRPK3'],
+    'DYRK': ['DYRK1A', 'DYRK1B', 'DYRK2', 'DYRK3', 'DYRK4'],
+    'MAPK': ['MAPK1', 'MAPK3', 'MAPK8', 'MAPK9', 'MAPK10', 'MAPK11', 'MAPK12', 'MAPK13', 'MAPK14'],
+    'TRIM': ['TRIM28'], 'FAK': ['PTK2'], 'PYK2': ['PTK2B'], 'JAK': ['JAK1', 'JAK2', 'JAK3', 'TYK2'],
+    'SYK': ['SYK'], 'TEC': ['TEC', 'BMX', 'BTK', 'ITK', 'TXK'], 'FGR': ['FGR'],
+    'AURK': ['AURKA', 'AURKB', 'AURKC'], 'AURORA': ['AURKA', 'AURKB', 'AURKC'],
+    'VPS34': ['PIK3C3'], 'PI3K': ['PIK3CA', 'PIK3CB', 'PIK3CD', 'PIK3CG'], 'PI4K': ['PI4KA', 'PI4KB'],
+    'CK1': ['CSNK1A1', 'CSNK1A2', 'CSNK1B', 'CSNK1D', 'CSNK1E', 'CSNK1G1', 'CSNK1G2', 'CSNK1G3'],
+}
+
 
 def load_epsd_to_uniprot():
     mp = pd.read_csv(MAPPING_FILE, dtype=str)
@@ -53,7 +106,8 @@ def load_uniprot_validation():
         sites.add((uniprot, pos, ''))
         kin = str(row.get('Kinase', '')).strip().upper()
         if kin:
-            kinase_sites.add((kin, uniprot, pos))
+            for node in KINASE_ALIASES.get(kin, [kin]):
+                kinase_sites.add((node, uniprot, pos))
 
     logging.info("位点: %d, 激酶-位点对: %d", len(sites), len(kinase_sites))
     return sites, kinase_sites
@@ -83,17 +137,16 @@ def validate(predictions, epsd_to_uniprot, sites, kinase_sites):
         return predictions
 
     has_pair = predictions['UniProt'].ne('') & predictions['Position'].gt(0)
-    preds_sub = predictions[has_pair]
-    site_hit = pd.Series(False, index=predictions.index)
-    kinase_site_hit = pd.Series(False, index=predictions.index)
-    for idx, row in preds_sub.iterrows():
-        uniprot = row['UniProt']
-        pos = row['Position']
-        site_hit[idx] = (uniprot, pos, row['AA']) in sites or (uniprot, pos, '') in sites
-        if row['Kinase_norm'] and kinase_sites:
-            kinase_site_hit[idx] = (row['Kinase_norm'], uniprot, pos) in kinase_sites
-    predictions['AllDB_site'] = site_hit
-    predictions['AllDB_kinase_site'] = kinase_site_hit
+    sub = predictions.loc[has_pair, ['UniProt', 'Position', 'AA', 'Kinase_norm']]
+    predictions['AllDB_site'] = False
+    predictions['AllDB_kinase_site'] = False
+    site_keys = pd.MultiIndex.from_arrays(
+        [sub['UniProt'], sub['Position'].astype(int)])
+    predictions.loc[has_pair, 'AllDB_site'] = (
+        site_keys.isin({(u, p) for u, p, a in sites if a == ''}))
+    pair_keys = pd.MultiIndex.from_arrays(
+        [sub['Kinase_norm'], sub['UniProt'], sub['Position'].astype(int)])
+    predictions.loc[has_pair, 'AllDB_kinase_site'] = pair_keys.isin(kinase_sites)
     return predictions
 
 
