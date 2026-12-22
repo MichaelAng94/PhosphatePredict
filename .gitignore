@@ -12,3 +12,6 @@ origin_data/joint_hetero_graph_motif_esmc.pt
 origin_data/Total.fasta
 prediction/validated_predictions.csv
 /origin_data/expression_matrices
+aging_analysis/gtex/gtex_correlation_results.csv
+aging_analysis/gtex/data/gtex_expression_raw.csv
+aging_analysis/gtex/data/gtex_expression_matrix.csv

@@ -12,6 +12,7 @@ import json
 import gzip
 import sys
 import mygene
+from datetime import datetime
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
@@ -490,6 +491,7 @@ def calculate_correlations(
     pair_records = []
     skip_kinase = 0
     skip_substrate = 0
+    skip_same_gene = 0
     for pair in ks_pairs:
         kin_gc = kinase_gencode_map.get(pair['kinase'], '')
         sub_gc = substrate_gencode_map.get(pair['substrate_epsd'], '')
@@ -499,14 +501,20 @@ def calculate_correlations(
         if not sub_gc:
             skip_substrate += 1
             continue
+        kin_gc = kin_gc.split('.')[0]
+        sub_gc = sub_gc.split('.')[0]
+        if kin_gc == sub_gc:
+            skip_same_gene += 1
+            continue
         pair_records.append({
             **pair,
-            'kinase_gencode': kin_gc.split('.')[0],
-            'substrate_gencode': sub_gc.split('.')[0],
+            'kinase_gencode': kin_gc,
+            'substrate_gencode': sub_gc,
         })
 
     logging.info("  跳过（激酶无映射）: %d", skip_kinase)
     logging.info("  跳过（底物无映射）: %d", skip_substrate)
+    logging.info("  跳过（激酶与底物同基因）: %d", skip_same_gene)
     logging.info("  进入表达匹配: %d", len(pair_records))
 
     expr_df = expr_df.copy()
@@ -575,6 +583,13 @@ if __name__ == '__main__':
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     os.makedirs(DATA_DIR, exist_ok=True)
+    LOG_DIR = os.path.join(OUTPUT_DIR, 'logs')
+    os.makedirs(LOG_DIR, exist_ok=True)
+    LOG_FILE = os.path.join(LOG_DIR, f"aging_step1_gtex_{datetime.now():%Y%m%d_%H%M%S}.log")
+    file_handler = logging.FileHandler(LOG_FILE, encoding='utf-8')
+    file_handler.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(message)s'))
+    logging.getLogger().addHandler(file_handler)
+    logging.info("本地日志: %s", LOG_FILE)
 
     print("\n[Step 1/5] 激酶映射: 规范基因名 → UniProt → GENCODE ID...")
     prediction_kinases = pd.read_csv(PREDICTIONS_FILE, usecols=['kinase'])['kinase'].dropna().unique().tolist()
