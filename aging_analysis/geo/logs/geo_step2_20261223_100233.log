@@ -1,0 +1,5 @@
+2026-12-23 10:02:33 [INFO] 本地日志: /Users/houji/Documents/GitHub/PhosphatePredict/aging_analysis/geo/logs/geo_step2_20261223_100233.log
+2026-12-23 10:02:33 [INFO] 项目根目录: /Users/houji/Documents/GitHub/PhosphatePredict
+2026-12-23 10:02:33 [INFO] 运行参数: dataset=gse8479, list=False
+2026-12-23 10:02:33 [INFO] 依赖版本: Python=3.12.13, pandas=3.0.2, numpy=2.4.4, scipy=未安装, GEOparse=未安装, statsmodels=未安装
+2026-12-23 10:02:33 [ERROR] 缺少必需依赖: GEOparse, scipy；未执行 GEO 分析
