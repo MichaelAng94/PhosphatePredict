@@ -196,3 +196,109 @@ python aging_analysis/geo/download_geo_datasets.py --ids-file geo_ids.txt
 - 未设置默认下载清单，未修改 step2 的 `DATASETS`，未生成或覆盖 `_age_correlation.csv`。
 - `data/` 与 `logs/` 已有 Git 跟踪文件，`.gitignore` 未修改。
 - 已通过 `py_compile` 语法检查；未运行下载，6.6 的缓存、网络和依赖行为仍待在 WSL 实测。
+
+### 6.8 候选数据集筛选记录（2026-12-23）
+
+仅核查 GEO 网页元数据，**未下载表达矩阵、注释或原始文件，未修改代码**。
+
+| 优先级 | 数据集 | 组织与设计 | 平台 | 适配判断 |
+|---|---|---|---|---|
+| 1 | [GSE25941](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE25941) | 人股外侧肌，36 例健康人；年轻 15 例（25±1 岁）、老年 21 例（78±1 岁） | GPL570 | **首选肌肉队列**。年龄、性别字段规范；现有下载流程及 GPL570 注释支持可复用 |
+| 2 | [GSE61260](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE61260) | 人肝脏，134 例，10–85 岁；含年龄、性别、BMI、疾病状态 | GPL11532 | **首选肝脏队列**。样本量和连续年龄有优势；需校正 BMI，或优先分析 `diseasestatus: Normal Control` 子集 |
+| 3 | [GSE69832](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE69832) | 健康人外周血白细胞，43 例，14–93 岁 | GPL6244 | **补充血液队列**。健康设计和年龄跨度较好，年龄位于 `characteristics_ch1`；样本量偏小 |
+| 备选 | [GSE33000](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE33000) | 人 DLPFC，624 例；非痴呆对照、AD、HD 混合 | GPL4372 | 样本量大，但须筛除非痴呆对照；年龄在 `characteristics_ch2`，现有年龄解析只读 `ch1`，且为双色芯片，需额外适配后再下载 |
+
+首轮初筛顺序为 `GSE25941 → GSE61260 → GSE69832`；扩展复核后的最新优先级见 **6.9**。
+
+**首轮暂不推荐：**
+- **GSE48350**：正常对照与现有 GSE11882 来源重叠，且混入 AD，新增独立验证价值有限。
+- **GSE9103**：包含运动训练前后样本，健康人与疾病组不匹配，年龄分析需复杂分层。
+- **GSE24335**：主要适合肥胖、糖尿病和 NASH 代谢分析，不宜作为优先衰老队列。
+
+### 6.9 扩展备选池（42 个数据集，2026-12-23）
+
+以下编号均已通过对应 GEO Series 页面核对；聚合检索结果与 Series 页面不一致时，以 Series 页面为准。样本记录数不一定等于独立个体数，单细胞、重复采样、多脑区和多平台数据已特别标注。**本节仅记录候选，不代表开始下载。**
+
+#### A. 优先及常规备选（24 个）
+
+| 数据集 | 组织/设计与规模 | 平台/类型 | 使用建议与限制 |
+|---|---|---|---|
+| [GSE5086](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE5086) | 股外侧肌，81 人，20–84 岁 | GPL570 | **肌肉首选**；连续年龄、样本量较好，现有注释流程可复用 |
+| [GSE164471](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE164471) | 健康人骨骼肌，53 个 RNA-seq 样本 | GPL16791 | **肌肉首选**；BLSA/GESTALT，附 ENSG counts 和转录本 TPM，适合独立技术验证 |
+| [GSE58137](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE58137) | 血液，359 个样本记录，12–107 岁 | GPL10558、GPL6947 | **血液首选**；年龄跨度大，须按平台分批，部分临床变量受数据使用限制 |
+| [GSE18876](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE18876) | 健康男性皮肤，98 人，27–87 岁 | GPL5175 | **皮肤首选**；健康、年龄设计清晰，但仅男性 |
+| [GSE61260](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE61260) | 肝脏，134 人，10–85 岁 | GPL11532 | **肝脏首选**；含年龄、性别、BMI、疾病状态，需校正 BMI 或筛选正常对照 |
+| [GSE193141](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE193141) | PBMC，159 个样本记录；主分析 157 人，20–74 岁 | RNA-seq | **血液高优先**；健康供体、附基因 counts，注意种族/细胞组成和男女比例 |
+| [GSE65219](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE65219) | PBMC，176 人；96 名 ≥92 岁老人、80 名年轻人 | GPL15988 | 适合极端年龄和性别分层，但不是连续全生命周期 |
+| [GSE73089](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE73089) | PBMC，120 个样本记录，50–90 岁 | GPL4133 | 中老年人免疫衰老；年轻年龄范围缺失，含 patients/controls 描述，需核查状态 |
+| [GSE74752](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE74752) | PBMC，90 个样本记录，50–90 岁 | GPL4133 | 与 GSE73089 同研究不同子系列；不要混合后当作独立重复 |
+| [GSE71620](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE71620) | 前额叶，420 个样本记录；设计分析 146 人、BA11/BA47 | GPL11532 | 高价值脑队列；需 QC、按个体去重，并校正昼夜节律/死亡时间 |
+| [GSE96749](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE96749) | 左心房，73 人 | GPL23191 | 心脏组织，年龄与肾病同时研究；需校正肾功能 |
+| [GSE96750](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE96750) | 左心室，57 人 | GPL23191 | 与 GSE96749 同研究、不同组织；肾功能是重要混杂因素 |
+| [GSE107037](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE107037) | 肝脏，33 人 | GPL570 | 表达子系列；规模较小但设计直接，勿误用同项目的甲基化子系列 |
+| [GSE25941](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE25941) | 股外侧肌，36 名健康人；15 年轻、21 老年 | GPL570 | 易接入现有流程；二组年龄设计，样本量中等 |
+| [GSE47881](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE47881) | 骨骼肌，89 个样本记录、44 人，18–75 岁 | GPL570 | 仅取训练前基线，避免训练效应和重复个体 |
+| [GSE8479](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE8479) | 骨骼肌，65 个样本记录、26 人，20–75 岁 | GPL2700 | 仅用 exercise 前基线；旧平台需探针映射 |
+| [GSE69832](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE69832) | 健康人外周血白细胞，43 人，14–93 岁 | GPL6244 | 健康设计和年龄跨度好，样本量偏小 |
+| [GSE141255](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE141255) | 结肠和十二指肠隐窝，22 个表达样本 | GPL10904 | 补充肠道组织；需按部位分层，不要误用同项目的甲基化子系列 |
+| [GSE182338](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE182338) | 乳腺上皮，120 个样本记录；46 名女性，20–69 岁 | RNA-seq | 新组织且细胞类型明确；需处理细胞类型、BMI 和乳腺癌风险分层 |
+| [GSE136344](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE136344) | 股外侧肌，30 名男性 | GPL5175 | 年轻、健康老年和代谢综合征老年；优先年轻与健康老年比较 |
+| [GSE38718](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE38718) | 肱二头肌，22 人；男女各 7 年轻、4 老年 | GPL570 | 适合性别分层，但每组很小 |
+| [GSE1428](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE1428) | 股外侧肌，22 名男性；10 年轻、12 老年 | GPL96 | 经典小型肌肉队列，旧平台 |
+| [GSE674](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE674) | 骨骼肌，12 人，20–85 岁 | GPL96 | 连续年龄但样本很小，仅作补充 |
+| [GSE28422](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE28422) | 股外侧肌，110 个样本记录、28 人 | GPL570 | 每人 4 次活检；只用首次训练前基线，不能把 110 个样本当独立个体 |
+
+#### B. 条件性、疾病或特殊设计队列（12 个）
+
+| 数据集 | 组织/设计与规模 | 平台/类型 | 主要限制 |
+|---|---|---|---|
+| [GSE33000](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE33000) | DLPFC，624 个样本记录 | GPL4372 | 非痴呆、AD、HD 混合；年龄在 `characteristics_ch2`，双色芯片，需扩展解析 |
+| [GSE15745](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE15745) | 小脑和前额叶，320 个跨平台样本记录 | GPL6104、GPL6106 | 含 miRNA 与表达数据；需按平台/组织拆分并核对年龄字段 |
+| [GSE104687](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE104687) | 前额叶，376 个样本记录、107 个脑 | RNA-seq | 主要为 50 岁以上人群，含 TBI；用对照并处理同一个体重复 |
+| [GSE94496](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE94496) | 单核细胞，208 个样本记录、22 人，19–63 岁 | GPL10558 | 未刺激及多种 LPS 条件混合；仅用 baseline 或重复测量模型 |
+| [GSE227812](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE227812) | 血液，221 个样本记录、57 人，18–86 岁 | RNA-seq | 应激前后重复采血；仅用基线，另含 ELA 和药物敏感性因素 |
+| [GSE343072](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE343072) | 骨骼肌，69 个 CAGE-Seq 样本 | CAGE-seq | 健康年轻、老年及 4 类疾病组；CAGE 计数和疾病分层需专门处理 |
+| [GSE20142](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE20142) | 全血白细胞，1240 个样本记录，16–70 岁 | GPL6480 | 乳糜泻及变异型队列；可做敏感性分析，须校正疾病/炎症状态 |
+| [GSE24335](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE24335) | 肝脏，40 人 | GPL6244 | 肥胖、糖尿病、NASH 混杂，不是纯衰老队列 |
+| [GSE9103](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE9103) | 股外侧肌，40 个样本记录 | GPL570 | 运动训练前后重复测量，健康人与疾病组不匹配 |
+| [GSE48350](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE48350) | 4 个脑区，253 个样本记录 | GPL570 | AD 混合；正常对照与现有 GSE11882 来源重叠 |
+| [GSE282079](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE282079) | 小脑分选细胞类型，318 个样本记录 | RNA-seq | 含 AD、ALS、FTD、CBD、PD；按细胞类型和疾病过滤，供体数不等于记录数 |
+| [GSE50811](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE50811) | HUVEC，6 个培养样本 | GPL4133 | 复制衰老与热应激衰老；仅作体外机制参照，不用于供体年龄分析 |
+
+#### C. 单细胞、体外或极小样本补充（6 个）
+
+| 数据集 | 设计与规模 | 平台/类型 | 定位 |
+|---|---|---|---|
+| [GSE81547](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE81547) | 人胰腺，2544 个单细胞 | Smart-seq2 | 供体跨多个年龄段；细胞数不是独立样本数，需伪批量/供体模型 |
+| [GSE104379](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE104379) | 骨髓 HSC 富集群，650 个细胞、9 名供体 | scRNA-seq | 5 年轻、4 老年；仅适合供体层面或伪批量验证 |
+| [GSE45287](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE45287) | 内皮细胞、成纤维细胞等，45 个样本记录 | GPL6244 | 年轻人来源细胞与体外复制衰老混合，不等同供体年龄 |
+| [GSE35570](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE35570) | 老年人冠状动脉内皮细胞，10 个培养样本 | GPL10558 | 不同培养代数，不能用于正常人体年龄连续分析 |
+| [GSE33811](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE33811) | 内皮细胞，24 个培养样本 | GPL10558 | 青年细胞衰老及老年供体细胞，低/高血清与培养代数混杂 |
+| [GSE56036](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE56036) | 成纤维细胞复制或应激衰老，19 个培养样本 | GPL6480 | 仅作细胞衰老机制参照，**不用于供体 chronological age 验证** |
+
+**最新建议：** 第一批优先评估 `GSE5086、GSE164471、GSE58137、GSE18876、GSE61260`；第二批从 `GSE193141、GSE65219、GSE71620、GSE96749、GSE107037` 中按组织覆盖选择。RNA-seq、单细胞、双色芯片和重复测量数据不能直接套用现有芯片流程，下载前先单独写解析与 QC 方案。
+
+### 6.10 下载执行记录（2026-12-23 11:57–12:03）
+
+按 6.9 优先级执行 `download_geo_datasets.py --ids-file aging_analysis/geo/geo_priority_ids.txt`，**21 个数据集全部成功，failed=0**，耗时约 6 分钟，缓存共 778 MB。
+
+- 清单：`aging_analysis/geo/data/geo_download_manifest.csv`；日志：`aging_analysis/geo/logs/geo_download_20261223_115706.log`。
+- 单平台探针数：GPL570 类 54675、GPL11532 类 33297、GPL6244 类 33297、GPL23191 类 19807、GPL10558 类 47322、GPL5175 类 316919、GPL96 类 22283。
+- 多平台：`GSE58137`（2 平台）、`GSE674`（2 平台），下游需按平台分批。
+- **RNA-seq 三个数据集仅取到元数据**：`GSE164471`（5.9 KB）、`GSE193141`（8.9 KB）、`GSE182338`（16 KB）的 family soft 不含表达值，探针数记录为 0，实际分析需另下补充 counts 文件（如 GSE164471 的 `GESTALT_Muscle_ENSG_counts`）。
+- 已存在缓存未重复下载：`GSE8479、GSE11882、GSE133815`。
+- 待办：RNA-seq 补充文件下载、双色芯片（GSE33000/GSE674）与重复测量数据的解析方案。
+
+**补充文件补齐（12:24）：** 4 个 counts/TPM 文件全部下载并通过 gzip 完整性校验，记录见 `aging_analysis/geo/data/geo_suppl_download.csv`，文件存于 `data/<GSE>_suppl/`。
+
+| 数据集 | 文件 | 大小 | 维度 | 年龄字段 |
+|---|---|---|---|---|
+| GSE164471 | `GESTALT_Muscle_ENSG_counts_annotated.csv.gz` | 5.4 MB | 53 样本 + 10 注释列 | `age` 53/53；列名含 `MUSCLE_AGE##` |
+| GSE164471 | `GESTALT_Muscle_ENST_TPM_annotated.csv.gz` | 40.0 MB | 53 样本（与 counts 完全同名）+ 24 注释列 | 同上 |
+| GSE193141 | `rna_counts_011622.csv.gz` | 7.0 MB | `Geneid,GeneSymbol` + 159 样本 | `age` 159/159 |
+| GSE182338 | `LEP_MEP_raw_counts_matrix.csv.gz` | 4.0 MB | 120 样本（首列空表头） | `age` 120/120，16–72 岁 |
+
+- 各数据集 `GSE*_RAW.tar` 未下载（GSE164471 为 14 GB 原始测序文件，无必要）。
+- **GSE182338 实为 48 名供体、120 个样本**：LEP 61 + MEP 59，同一供体多细胞类型，必须按供体聚合或分层，不能把 120 当独立样本。
+- 年龄字段在三个数据集中均 100% 完整，无缺失。
+

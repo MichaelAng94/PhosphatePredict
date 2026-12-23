@@ -15,3 +15,4 @@ prediction/validated_predictions.csv
 aging_analysis/gtex/gtex_correlation_results.csv
 aging_analysis/gtex/data/gtex_expression_raw.csv
 aging_analysis/gtex/data/gtex_expression_matrix.csv
+aging_analysis/geo/data/GSE65219_family.soft.gz
