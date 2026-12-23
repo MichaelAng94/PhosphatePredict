@@ -527,7 +527,7 @@ def load_expression_dataset(dataset_name):
     return pd.DataFrame(), pd.DataFrame()
 
 
-def load_geo_age_results(results_dir=AGING_GEO_DIR / 'results'):
+def load_geo_age_results(results_dir=AGING_GEO_DIR / 'data'):
     """
     加载已有的 *_age_correlation.csv 文件（基因-年龄相关性）
     返回: {dataset_name: corr_df}

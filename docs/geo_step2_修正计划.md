@@ -1,8 +1,8 @@
 # aging_analysis_step2_geo.py 修改计划
 
 > 对象：`aging_analysis/geo/aging_analysis_step2_geo.py`（512 行，原 `aging_analysis_step2_geo_fixed.py`，已改名；旧版 base 与 v3 已删除，无独有代码）
-> 目标：GEO 三个数据集（GSE8479 骨骼肌、GSE11882 大脑、GSE133815 肝脏）的"基因表达 ~ 年龄"Spearman 相关分析，输出 `aging_analysis/geo/results/{GSE}_age_correlation.csv`，供 `aging_comprehensive_analysis.py` 整合评分使用。
-> 日期：2026-12-22。本计划只列修改项，未改动代码。
+> 目标：GEO 三个数据集（GSE8479 骨骼肌、GSE11882 大脑、GSE133815 肝脏）的"基因表达 ~ 年龄"Spearman 相关分析，输出 `aging_analysis/geo/data/{GSE}_age_correlation.csv`，供 `aging_comprehensive_analysis.py` 整合评分使用。
+> 日期：2026-12-22；2026-12-23 更新结果目录，并追加更多 GEO 数据下载脚本计划。新增下载脚本尚未创建。
 
 ## 1. 问题清单
 
@@ -32,7 +32,7 @@
 | 10 | L111–116 | 缓存判断的两个分支调用完全相同的 `get_GEO` | 可合并；建议加 `silence=True` 减少 GEOparse 的标准输出噪音 |
 | 11 | L272–275 | 同基因多探针取均值 | 可接受；可作为可选参数改为"最大方差探针"，避免低质量探针稀释信号 |
 | 12 | 全文 | `GEOparse` 在函数内导入 | 移到文件顶部，缺失时在启动阶段报清晰错误 |
-| 13 | 仓库 | `aging_analysis/geo/data/`、`results/` 未加入 `.gitignore` | GEO 下载文件达数百 MB，容易被误提交 |
+| 13 | 仓库 | `aging_analysis/geo/data/`、`logs/` 未加入 `.gitignore` | GEO 下载文件达数百 MB，本地日志也不应误提交 |
 | 14 | 数据集 | GSE133815 仅 22 个样本 | Spearman 功效很低，FDR 后几乎不会有显著基因；建议在结果中标注样本量并在报告中说明 |
 
 ## 2. 修改方案
@@ -42,12 +42,13 @@
 ```python
 PROJECT_ROOT = Path(__file__).resolve().parents[2]   # aging_analysis/geo/x.py → 仓库根
 DATA_DIR   = PROJECT_ROOT / 'aging_analysis/geo/data'
-RESULT_DIR = PROJECT_ROOT / 'aging_analysis/geo/results'
+RESULT_DIR = DATA_DIR
 LOG_DIR    = PROJECT_ROOT / 'aging_analysis/geo/logs'
 ```
 
 - 删除模块级的 `mkdir`，改在 `main()` 开头创建目录。
 - 与 `build_joint_graph.py`、`validate_predictions.py`、step1 的 `PROJECT_ROOT` 写法保持一致。
+- 相关性结果与年龄信息统一写入 `DATA_DIR`；`aging_comprehensive_analysis.py` 的 `load_geo_age_results()` 同步从 `aging_analysis/geo/data/` 读取。
 
 ### 2.2 FDR 校正（对应 #2）
 
@@ -98,7 +99,6 @@ DATASETS = {
 - `.gitignore` 追加：
   ```
   aging_analysis/geo/data/
-  aging_analysis/geo/results/
   aging_analysis/geo/logs/
   ```
 
@@ -115,7 +115,7 @@ DATASETS = {
 
 | 项目 | 通过标准 |
 |---|---|
-| 路径 | 从仓库根目录以外的位置运行，数据与结果仍落在 `aging_analysis/geo/` 下 |
+| 路径 | 从仓库根目录以外的位置运行，数据、年龄信息与相关性结果仍统一落在 `aging_analysis/geo/data/`，日志落在 `aging_analysis/geo/logs/` |
 | FDR | 日志显示使用 `multipletests`；`spearman_fdr >= spearman_p` 对所有行成立；临时卸载 statsmodels 时 `significant` 全为 False |
 | 探针映射 | 输出基因名中不包含 `///` 或 `;`；GSE11882 映射探针数与 GPL570 中有基因符号的探针数一致 |
 | GSE8479 | 同时产出基因级与探针级两个文件，基因级行数 < 探针级行数 |
@@ -129,3 +129,65 @@ DATASETS = {
 2. **是否重构**：合并三个 `analyze_*` 函数会改动约 250 行。若希望改动最小，可只做 #1–#7、#9–#13，把重复代码留到下一轮。
 3. **GSE133815 是否保留**：22 个样本的 相关分析功效很低。保留则需在报告中注明；不保留可减少约 80 行代码。
 4. **旧结果处理**：`results/` 中已有的 `*_age_correlation.csv` 是 FDR 失效版本产出的，修复后需要重新运行三个数据集再供综合分析使用。
+
+## 6. 更多 GEO 数据下载脚本计划（2026-12-23，仅规划，不创建代码）
+
+### 6.1 目标与边界
+
+- 计划新增独立脚本：`aging_analysis/geo/download_geo_datasets.py`。
+- 用于按 GSE ID 批量下载并缓存更多 GEO 数据集，统一写入 `aging_analysis/geo/data/`。
+- 下载与分析解耦：新下载的数据集**不会自动加入** `aging_analysis_step2_geo.py` 的 `DATASETS`，也不会自动执行 Spearman 分析。
+- 本计划不自动安装依赖、不删除已有缓存、不覆盖已有分析结果。
+
+### 6.2 数据集指定方式
+
+脚本计划支持两种输入方式：
+
+1. 命令行传入一个或多个 `--gse GSE编号`；
+2. 通过 `--ids-file` 读取文本清单，每行一个 GSE ID，允许空行和 `#` 注释。
+
+- 使用 `GSE\d+` 校验编号，非法编号直接记录并跳过。
+- 后续可在脚本内置候选数据集配置表，记录 `gse_id`、`tissue`、`platform`、`age_from` 和备注，但候选清单需要另行筛选后再加入。
+- 新增数据集优先满足：人类表达谱、具有可解析年龄、具有探针到基因注释、组织方向与项目一致、样本量足够且不与现有队列重复。
+
+### 6.3 下载与缓存流程
+
+1. 启动时创建 `data/` 和 `logs/`，记录运行参数及依赖版本。
+2. 逐个检查本地缓存；已存在且可读取时直接复用，不重复下载。
+3. 对未缓存数据集调用 `GEOparse.get_GEO(..., destdir=DATA_DIR, silence=True)`。
+4. 下载后记录样本数、平台数、探针数和实际缓存位置，确认对象可读取。
+5. 单个数据集失败时记录异常并继续后续 ID，最后汇总成功、缓存命中和失败数量。
+6. 不自动安装 GEOparse；缺少必需依赖时写入清晰错误日志并退出。
+
+### 6.4 日志与下载清单
+
+- 本地日志：`aging_analysis/geo/logs/geo_download_{时间戳}.log`。
+- 下载清单：`aging_analysis/geo/data/geo_download_manifest.csv`。
+- 清单计划字段：
+  - `gse_id`
+  - `status`（downloaded / cached / invalid / failed）
+  - `cache_path`
+  - `n_samples`
+  - `n_platforms`
+  - `n_probes`
+  - `message`
+  - `checked_at`
+- 清单用于追溯下载结果，不作为年龄解析或分析有效性的证明。
+
+### 6.5 命令行行为（规划）
+
+```text
+python aging_analysis/geo/download_geo_datasets.py --gse GSE编号 --gse GSE编号
+python aging_analysis/geo/download_geo_datasets.py --ids-file geo_ids.txt
+```
+
+- 不提供默认批量下载清单，避免未确认的数据集被自动下载。
+- 下载失败时保留错误信息；网络重试、超时和并发设置保持简单，首版不做并发下载。
+
+### 6.6 后续验证
+
+- 已缓存 ID 不重复下载，状态记录为 `cached`。
+- 新增一个小型 GSE 能下载并写入正确目录与清单。
+- 非法 ID、网络失败和缺失依赖均有明确日志，且不阻断其他合法 ID。
+- 脚本只产生下载数据、清单和日志，不生成或覆盖任何 `_age_correlation.csv`。
+- 若需要将新数据集纳入年龄分析，再单独补充其年龄来源、平台映射和组织配置，并加入 step2 的 `DATASETS` 后验证。
