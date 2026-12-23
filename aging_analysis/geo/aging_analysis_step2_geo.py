@@ -1,445 +1,646 @@
 #!/usr/bin/env python3
 """
-aging_analysis_step2_geo.py - GEO 基因表达与年龄的 Spearman 相关分析。
+aging_analysis_step2_geo.py - GEO 衰老分析 Step 2（多数据集版）
 
-数据集：
-- GSE8479：骨骼肌，年龄主要来自 characteristics_ch1。
-- GSE11882：大脑，年龄主要来自 title，保留脑区信息。
-- GSE133815：肝脏，年龄来自 title，必要时回退到 characteristics_ch1。
+对 geo_priority_ids.txt 列出的 GEO 衰老数据集，计算每个基因的
+表达量与样本年龄的 Spearman 相关性，输出（均在 aging_analysis/geo/data/）：
+  {GSE}_age_correlation.csv  基因级相关性（含组织分组与 FDR）
+  {GSE}_age_info.csv         样本年龄/组织元数据
+  geo_step2_manifest.csv     每个数据集的处理状态汇总
+
+数据来源两类：
+  1. SOFT family 文件内含表达值（芯片）：GEOparse 读取；
+  2. RNA-seq 系列 SOFT 无表达值：按 SUPPL_DATASETS 配置读取
+     data/{GSE}_suppl/ 下的补充计数文件，并按标题规则与 GSM 关联。
 
 用法：
-  python aging_analysis/geo/aging_analysis_step2_geo.py --dataset all
-  python aging_analysis/geo/aging_analysis_step2_geo.py --dataset gse8479
+  python aging_analysis/geo/aging_analysis_step2_geo.py             # 处理优先级清单
+  python aging_analysis/geo/aging_analysis_step2_geo.py --gse GSE5086 --gse GSE61260
   python aging_analysis/geo/aging_analysis_step2_geo.py --list
 
-结果写入 aging_analysis/geo/data/，日志写入 aging_analysis/geo/logs/。
+说明：GSE8479/GSE11882/GSE133815 的旧结果仍在 data/ 下，可用
+  --gse 单独重跑；默认不重复处理。
 """
 
 import argparse
 from datetime import datetime
 import logging
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 try:
     import GEOparse
 except ImportError:
     GEOparse = None
-try:
-    import scipy
-    from scipy.stats import spearmanr
-except ImportError:
-    scipy = None
-    spearmanr = None
 
 try:
-    import statsmodels
     from statsmodels.stats.multitest import multipletests
 except ImportError:
-    statsmodels = None
     multipletests = None
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = PROJECT_ROOT / 'aging_analysis/geo/data'
-RESULT_DIR = DATA_DIR
-LOG_DIR = PROJECT_ROOT / 'aging_analysis/geo/logs'
+GEO_DIR = PROJECT_ROOT / 'aging_analysis/geo'
+DATA_DIR = GEO_DIR / 'data'
+RESULT_DIR = DATA_DIR          # 按计划 §2.1：结果与 data 同目录，供 load_geo_age_results 读取
+LOG_DIR = GEO_DIR / 'logs'
+IDS_FILE = GEO_DIR / 'geo_priority_ids.txt'
+DOWNLOAD_MANIFEST = DATA_DIR / 'geo_download_manifest.csv'
 
-DATASETS = {
-    'GSE8479': {
-        'tissue': 'skeletal muscle',
-        'age_from': 'characteristics',
-        'level': 'both',
-        'description': '骨骼肌 (65 samples, 18-84 years)',
+MIN_SAMPLES = 10          # 每组最少样本数
+AGE_MIN, AGE_MAX = 0, 120 # 年龄合理范围
+
+# 重复测量数据集：只保留匹配标题正则的样本（计划 6.9 要求仅用训练前基线）
+_KEEP_PRE = re.compile(r'(?i)(?:^|[ _\-])pre(?:[ _\-]|$)')
+KEEP_TITLE_FILTER = {
+    'GSE47881': _KEEP_PRE,   # AC033_pre-training
+    'GSE28422': _KEEP_PRE,   # T1_Pre_Male_Young (...)
+}
+# 需要额外输出探针级结果的数据集（旧平台溯源用）
+EXTRA_PROBE_LEVEL = {'GSE8479'}
+# 二分类年龄标签 → 数值编码
+YOUNG_LABEL = re.compile(r'(?i)young|juvenile|child')
+OLD_LABEL = re.compile(r'(?i)old|elder|senior|aged')
+GENE_SYMBOL_COLUMNS = [   # 各平台注释表中基因符号列的候选名（按优先级）
+    'Gene Symbol', 'Gene symbol', 'gene_symbol', 'Gene Symbol (from ensEMBL)',
+    'SYMBOL', 'Symbol', 'symbol', 'GENESYMBOL', 'Gene assignment',
+]
+# 列值内多基因分隔符：Affymetrix ' /// '，Illumina '|'，部分平台 ';'
+MULTI_GENE_SPLIT = re.compile(r'\s*(?:///|\||;)\s*')
+
+# ─────────────────────────────────────────────────────────
+# RNA-seq 数据集：补充文件 → 表达矩阵 → GSM 关联配置
+#   join='title':            补充列名（去后缀）== GSM title
+#   join='strain_compartment': 用 (株系代号, MEP/LEP) 复合键关联
+#   ensg_to_symbol:          行 ID 是 ENSG，需要外部符号映射（缓存文件）
+# ─────────────────────────────────────────────────────────
+
+SUPPL_DATASETS = {
+    'GSE164471': {
+        'file': 'GSE164471_suppl/GSE164471_GESTALT_Muscle_ENSG_counts_annotated.csv.gz',
+        'id_col': 'Tracking_ID',
+        'symbol_col_search': r'Gene Name\s*$',
+        'join': 'title',
+        'column_strip_suffix': '_COUNT',
     },
-    'GSE11882': {
-        'tissue': 'brain',
-        'age_from': 'title',
-        'level': 'gene',
-        'brain_region': True,
-        'description': '大脑 4 脑区 (173 samples, 20-99 years)',
+    'GSE193141': {
+        'file': 'GSE193141_suppl/GSE193141_rna_counts_011622.csv.gz',
+        'id_col': 'Geneid',
+        'symbol_col_exact': 'GeneSymbol',
+        'join': 'title',
     },
-    'GSE133815': {
-        'tissue': 'liver',
-        'age_from': 'title_then_characteristics',
-        'level': 'gene',
-        'description': '肝脏 (22 samples, 21-86 years)',
+    'GSE182338': {
+        'file': 'GSE182338_suppl/GSE182338_LEP_MEP_raw_counts_matrix.csv.gz',
+        'id_col': None,               # 首列为无名列（ENSG）
+        'ensg_to_symbol': True,
+        'join': 'strain_compartment',
     },
 }
 
-GENE_SPLIT_RE = re.compile(r'\s*(?:///|;|---)\s*')
-FDR_WARNING_EMITTED = False
+ENSG_SYMBOL_CACHE = DATA_DIR / 'ensg_to_symbol_map.csv'
+
+
+# ─────────────────────────────────────────────────────────
+# 元数据解析
+# ─────────────────────────────────────────────────────────
+
+def _metadata_list(gsm, key):
+    val = gsm.metadata.get(key, [])
+    if isinstance(val, (list, tuple)):
+        return [str(v) for v in val]
+    return [str(val)] if val else []
+
+
+def parse_age_value(raw):
+    """从 'age: 65' / 'Age(yrs.): 34' / 'age: 45.1279' 提取数值年龄。
+
+    返回 float 或 None。分类值（Young/Old）返回 None。
+    """
+    m = re.search(r'(\d+(?:\.\d+)?)', str(raw))
+    if not m:
+        return None
+    try:
+        val = float(m.group(1))
+    except ValueError:
+        return None
+    if AGE_MIN <= val <= AGE_MAX:
+        return val
+    return None
+
+
+def parse_sample_meta(gsm):
+    """解析单个 GSM：返回 {age, age_label, tissue, region, title}。
+
+    年龄优先取 characteristics 中键含 'age' 的字段（跳过 'age group'）；
+    非数值时记录原始标签到 age_label（用于二分类编码）。
+    characteristics 拿不到再退回 title 正则。
+    """
+    title = (_metadata_list(gsm, 'title') or [''])[0].strip()
+    age = None
+    age_label = ''
+    tissue = ''
+    region = ''
+
+    for char in _metadata_list(gsm, 'characteristics_ch1'):
+        if ':' not in char:
+            continue
+        key, _, value = char.partition(':')
+        key = key.strip().lower()
+        value = value.strip()
+        if 'age' in key:
+            if age is None and 'group' not in key:
+                age = parse_age_value(value)
+                if age is None and value:
+                    age_label = value
+        elif key in ('tissue', 'organism part', 'organ'):
+            if not tissue:
+                tissue = value
+        elif key in ('brain region', 'region', 'cell type'):
+            if not region:
+                region = value
+
+    if not region:
+        m = re.search(r'\b(LEP|MEP)\b', title)
+        if m:
+            region = m.group(1)
+
+    if age is None:
+        m = re.search(r'(\d{1,3})\s*(?:yrs?|years?|yo)\b', title, re.IGNORECASE)
+        if not m:
+            m = re.search(r'age[\s_]*(\d{1,3})', title, re.IGNORECASE)
+        if m:
+            age = parse_age_value(m.group(1))
+
+    return {
+        'gsm': gsm.gsm,
+        'title': title,
+        'age': age,
+        'age_label': age_label,
+        'tissue': tissue,
+        'region': region,
+    }
+
+
+# ─────────────────────────────────────────────────────────
+# 表达矩阵构建
+# ─────────────────────────────────────────────────────────
+
+def load_series(gse_id):
+    """读取本地缓存（family soft 优先，其次 series_matrix），不触发下载。"""
+    patterns = [f'{gse_id}_family.soft', f'{gse_id}_family.soft.gz',
+                f'{gse_id}*series_matrix.txt*', f'{gse_id}*series_matrix.txt.gz*']
+    candidates = []
+    for pat in patterns:
+        candidates.extend(p for p in DATA_DIR.glob(pat) if p.is_file())
+        sub = DATA_DIR / gse_id
+        if sub.is_dir():
+            candidates.extend(p for p in sub.rglob(pat) if p.is_file())
+        if candidates:
+            break
+    if not candidates:
+        raise FileNotFoundError(f'{DATA_DIR} 中未找到 {gse_id} 的缓存文件')
+    return GEOparse.get_GEO(filepath=str(candidates[0]), destdir=str(DATA_DIR), silent=True)
+
+
+def build_probe_symbol_map(gse):
+    """合并系列内所有 GPL 的 探针→基因符号 映射。返回 (dict, 说明列表)。"""
+    mapping = {}
+    notes = []
+    for gpl_id, gpl in gse.gpls.items():
+        table = gpl.table
+        if table is None or table.empty:
+            notes.append(f'{gpl_id}: 无注释表')
+            continue
+        id_col = next((c for c in ('ID', 'ID_REF') if c in table.columns), None)
+        sym_col = next((c for c in GENE_SYMBOL_COLUMNS if c in table.columns), None)
+        if id_col is None or sym_col is None:
+            notes.append(f'{gpl_id}: 未找到 ID/Gene Symbol 列 (cols={list(table.columns)[:8]}...)')
+            continue
+        n = 0
+        for probe, sym in zip(table[id_col].astype(str), table[sym_col]):
+            if pd.isna(sym):
+                continue
+            sym = str(sym).strip()
+            if not sym or sym in ('--', '---', 'NONE', 'null'):
+                continue
+            sym = MULTI_GENE_SPLIT.split(sym)[0].strip()
+            if sym and not sym.upper().startswith(('AFFX', 'CONTOL')):
+                mapping[probe] = sym
+                n += 1
+        notes.append(f'{gpl_id}: 用列 [{sym_col}] 映射 {n} 个探针')
+    return mapping, notes
+
+
+def expr_from_soft(gse, meta_df):
+    """芯片数据：SOFT VALUE → 基因级矩阵（探针按符号取均值）。"""
+    gsm_df = gse.pivot_samples('VALUE')          # probes × samples
+    if gsm_df.empty:
+        raise ValueError('SOFT 中没有 VALUE 表达矩阵')
+    sample_cols = [c for c in gsm_df.columns if c in meta_df.index]
+    gsm_df = gsm_df[sample_cols]
+    probe_map, notes = build_probe_symbol_map(gse)
+    if not probe_map:
+        logging.warning('  探针→基因映射为空，保留探针级结果')
+        return gsm_df, False, None, notes
+    gene_labels = gsm_df.index.astype(str).map(probe_map)
+    mapped_mask = pd.notna(gene_labels)
+    if not mapped_mask.any():
+        logging.warning('  映射后无剩余探针，保留探针级结果')
+        return gsm_df, False, None, notes
+    mapped = gsm_df[mapped_mask]
+    mapped = mapped.copy()
+    mapped['gene'] = gene_labels[mapped_mask]
+    gene_df = mapped.groupby('gene')[sample_cols].mean()
+    logging.info('  探针 %d → 基因 %d（映射覆盖 %.1f%%）',
+                 gsm_df.shape[0], gene_df.shape[0], 100 * len(mapped) / len(gsm_df))
+    return gene_df, True, gsm_df, notes
+
+
+def fetch_ensg_symbols(ensg_ids):
+    """ENSG→gene_symbol。优先读本地缓存；缺失部分尝试 mygene 在线补齐并写回缓存。
+
+    在线失败不致命：返回已有部分，未映射的 ENSG 原样保留为行名。
+    """
+    cached = {}
+    if ENSG_SYMBOL_CACHE.exists():
+        try:
+            cdf = pd.read_csv(ENSG_SYMBOL_CACHE, dtype=str)
+            cached = dict(zip(cdf['ensg'], cdf['symbol']))
+        except (OSError, KeyError, ValueError) as exc:
+            logging.warning('  ENSG 缓存不可用: %s', exc)
+    missing = [str(e) for e in ensg_ids if str(e) not in cached]
+    if not missing:
+        return cached
+    try:
+        import mygene
+        logging.info('  mygene 补齐 %d 个 ENSG→symbol ...', len(missing))
+        mg = mygene.MyGeneInfo()
+        hits = mg.querymany(missing, scopes='ensembl.gene', fields='symbol',
+                            species='human', as_dataframe=False)
+        added = 0
+        for hit in hits:
+            q, s = hit.get('query'), hit.get('symbol')
+            if q and s and not hit.get('notfound'):
+                cached[str(q)] = str(s)
+                added += 1
+        logging.info('  在线补齐 %d 个', added)
+        if added:
+            pd.DataFrame({'ensg': list(cached), 'symbol': list(cached.values())}).to_csv(
+                ENSG_SYMBOL_CACHE, index=False)
+    except Exception as exc:
+        logging.warning('  ENSG 在线映射失败（%s），相关行保留 ENSG ID', exc)
+    return cached
+
+
+def expr_from_suppl(gse_id, cfg, gse, meta_df):
+    """RNA-seq：读补充计数/表达文件，关联 GSM，CPM log2 标准化。"""
+    path = DATA_DIR / cfg['file']
+    if not path.exists():
+        raise FileNotFoundError(f'缺少补充文件: {path}')
+    df = pd.read_csv(path, index_col=cfg['id_col'] if cfg['id_col'] else 0)
+    ids = df.index.astype(str)
+
+    # 基因符号必须在数值化之前提取（符号列是文本）
+    symbol_map = {}
+    if cfg.get('symbol_col_exact'):
+        col = cfg['symbol_col_exact']
+        if col in df.columns:
+            symbol_map = dict(zip(ids, df[col]))
+    elif cfg.get('symbol_col_search'):
+        col = next((c for c in df.columns
+                    if re.search(cfg['symbol_col_search'], str(c))), None)
+        if col is not None:
+            symbol_map = dict(zip(ids, df[col]))
+        else:
+            logging.warning('  未找到 %r 匹配符号列', cfg['symbol_col_search'])
+    if cfg.get('ensg_to_symbol'):
+        symbol_map = {i: s for i, s in symbol_map.items() if isinstance(s, str) and s}
+        online = fetch_ensg_symbols(set(ids) - set(symbol_map))
+        symbol_map.update(online)
+
+    df = df.apply(pd.to_numeric, errors='coerce')
+
+    if cfg['join'] == 'title':
+        suffix = cfg.get('column_strip_suffix', '')
+        title_to_gsm = dict(zip(meta_df['title'].astype(str), meta_df.index))
+        def col_key(c):
+            c = str(c)
+            if suffix and c.endswith(suffix):
+                c = c[:-len(suffix)]
+            return title_to_gsm.get(c)
+        matched = {c: col_key(c) for c in df.columns if col_key(c)}
+    elif cfg['join'] == 'strain_compartment':
+        def supp_key(c):
+            parts = str(c).split('_')
+            comp = next((p for p in parts if p in ('MEP', 'LEP')), None)
+            if len(parts) >= 2 and comp:
+                return (parts[1].upper(), comp)
+            return None
+        def gsm_key(title):
+            parts = title.upper().split()
+            comp = next((p for p in ('MEP', 'LEP') if p in title.upper()), None)
+            if parts and comp:
+                return (parts[0], comp)
+            return None
+        by_key = {}
+        for title, gsm_id in zip(meta_df['title'], meta_df.index):
+            k = gsm_key(str(title))
+            if k:
+                by_key.setdefault(k, []).append(gsm_id)
+        matched = {}
+        for c in df.columns:
+            k = supp_key(c)
+            ids = by_key.get(k, [])
+            if len(ids) == 1:
+                matched[c] = ids[0]
+    else:
+        raise ValueError(f'未知 join 模式: {cfg["join"]}')
+
+    if not matched:
+        raise ValueError('补充文件列与 GSM 无法关联（0 列匹配）')
+    logging.info('  补充列 %d / %d 关联到 GSM', len(matched), len(df.columns))
+
+    mat = df[list(matched)].rename(columns=matched)
+    mat = mat.groupby(level=0, axis=1).mean()   # 同一 GSM 多列时合并
+    if mat.empty:
+        raise ValueError('关联后无剩余样本')
+
+    # CPM + log2，弱化测序深度差异
+    totals = mat.sum(axis=0).replace(0, np.nan)
+    mat = np.log2(mat / totals * 1e6 + 1)
+
+    ids = mat.index.astype(str)
+    if symbol_map:
+        genes = [str(symbol_map[i]) if i in symbol_map and pd.notna(symbol_map[i])
+                 and str(symbol_map[i]).strip() else str(i) for i in ids]
+    else:
+        genes = list(ids)
+    mat.index = genes
+    gene_df = mat.groupby(level=0).mean()
+    mapped = bool(symbol_map)
+    if not mapped:
+        logging.warning('  无基因符号映射，输出行 ID 保持 ENSG')
+    return gene_df, mapped, [f'suppl: {cfg["file"]}']
+
+
+# ─────────────────────────────────────────────────────────
+# 相关性计算
+# ─────────────────────────────────────────────────────────
+
+def spearman_matrix(gene_expr, ages):
+    """对 基因×样本 矩阵与年龄向量做逐基因 Spearman。
+
+    先按基因 rank，再与 rank(age) 求 Pearson，结果与逐基因
+    scipy.spearmanr 一致；p 值用 t 分布解析式。
+    """
+    X = np.asarray(gene_expr.values, dtype=float)
+    ok = ~np.isnan(X).any(axis=0)
+    X, ages_ok = X[:, ok], np.asarray(ages, dtype=float)[ok]
+    n = len(ages_ok)
+    if n < MIN_SAMPLES:
+        return pd.DataFrame()
+    # 每基因在样本轴上转秩，再与转秩后的年龄求 Pearson == Spearman
+    Xr = stats.rankdata(X, axis=1)
+    ar = stats.rankdata(ages_ok)
+    Xc = Xr - Xr.mean(axis=1, keepdims=True)
+    ac = ar - ar.mean()
+    sx = np.sqrt((Xc ** 2).sum(axis=1))
+    sy = np.sqrt((ac ** 2).sum())
+    with np.errstate(invalid='ignore', divide='ignore'):
+        r = (Xc * ac).sum(axis=1) / np.where(sx == 0, np.nan, sx * sy)
+        tstat = r * np.sqrt((n - 2) / np.clip(1 - r ** 2, 1e-12, None))
+        p = 2 * stats.t.sf(np.abs(tstat), df=n - 2)
+    return pd.DataFrame({
+        'gene': list(gene_expr.index),
+        'spearman_r': r,
+        'spearman_p': p,
+        'n_samples': n,
+    })
+
+
+def process_gene_age(gene_df, meta_df):
+    """按 组织(+分区) 分组计算相关性并做组内 BH-FDR。"""
+    results = []
+    meta_valid = meta_df.dropna(subset=['age'])
+    has_tissue = (meta_valid.get('tissue', pd.Series(dtype=str)).astype(str)
+                  .replace('', np.nan).notna().any())
+    if has_tissue:
+        groups = meta_valid.groupby(meta_valid['tissue'].replace('', 'unknown')
+                                    + '|' + meta_valid['region'].replace('', '-'))
+    else:
+        groups = [('whole_series', meta_valid)]
+    for gname, gmeta in groups:
+        cols = [c for c in gmeta.index if c in gene_df.columns]
+        if len(cols) < MIN_SAMPLES:
+            logging.info('  组 %s 样本不足(%d)，跳过', gname, len(cols))
+            continue
+        sub = gene_df[cols]
+        res = spearman_matrix(sub, gmeta.loc[cols, 'age'].astype(float).values)
+        if res.empty:
+            continue
+        res = res.dropna(subset=['spearman_r'])
+        res.insert(1, 'tissue', gname)
+        results.append(res)
+
+    if not results:
+        return pd.DataFrame()
+    out = pd.concat(results, ignore_index=True)
+    if multipletests is None:
+        logging.warning('  statsmodels 不可用：spearman_fdr 置 NaN、significant 置 False')
+        out['spearman_fdr'] = np.nan
+        out['significant'] = False
+        return out
+    out['spearman_fdr'] = np.nan
+    out['significant'] = False
+    for _, idx in out.groupby('tissue').groups.items():
+        reject, q, _, _ = multipletests(out.loc[idx, 'spearman_p'].values, method='fdr_bh')
+        out.loc[idx, 'spearman_fdr'] = q
+        out.loc[idx, 'significant'] = reject
+    return out
+
+
+# ─────────────────────────────────────────────────────────
+# 数据集调度
+# ─────────────────────────────────────────────────────────
+
+def binary_age_map(metas):
+    """数值年龄全缺失时，尝试把两档分类标签编码为 0/1。
+
+    要求恰好两个标签，一档命中 YOUNG_LABEL、另一档命中 OLD_LABEL；
+    否则返回 None。
+    """
+    labels = sorted({v for v in metas['age_label'] if v})
+    if len(labels) != 2:
+        return None
+    young = [l for l in labels if YOUNG_LABEL.search(l)]
+    old = [l for l in labels if OLD_LABEL.search(l)]
+    if len(young) == 1 and len(old) == 1 and young[0] != old[0]:
+        return {young[0]: 0.0, old[0]: 1.0}
+    return None
+
+
+def process_dataset(gse_id):
+    record = {'gse_id': gse_id, 'status': '', 'reason': '', 'mode': '',
+              'n_gsm': 0, 'n_aged': 0, 'n_categorical': 0, 'binary_age': '',
+              'n_groups': 0, 'n_genes': 0, 'n_sig': 0, 'gene_mapped': ''}
+    gse = load_series(gse_id)
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+    if metas.empty:
+        raise ValueError('系列中没有 GSM')
+    metas = metas.set_index('gsm')
+    record['n_gsm'] = len(metas)
+
+    flt = KEEP_TITLE_FILTER.get(gse_id)
+    if flt is not None:
+        keep = metas['title'].astype(str).apply(lambda t: bool(flt.search(t)))
+        logging.info('  标题基线过滤: 保留 %d/%d', int(keep.sum()), len(metas))
+        metas = metas[keep]
+
+    record['n_aged'] = int(metas['age'].notna().sum())
+    n_cat = int(((metas['age'].isna()) & (metas['age_label'] != '')).sum())
+    record['n_categorical'] = n_cat
+    if record['n_aged'] < MIN_SAMPLES:
+        bmap = binary_age_map(metas)
+        if bmap is None:
+            unparsed = metas[metas['age'].isna()]
+            for row in list(unparsed.itertuples())[:5]:
+                logging.info('  未解析样本: %s title=%r label=%r',
+                             row.Index, row.title, row.age_label)
+            raise ValueError(
+                f"有效数值年龄样本不足（{record['n_aged']}/{len(metas)}，"
+                f"分类标签 {n_cat}，无法二值编码）")
+        metas['age'] = metas['age_label'].map(bmap)
+        record['binary_age'] = f"{list(bmap)[0]}=0/{list(bmap)[1]}=1"
+        record['n_aged'] = int(metas['age'].notna().sum())
+        logging.info('  分类年龄二值编码: %s（%d 样本）', record['binary_age'], record['n_aged'])
+
+    metas.to_csv(RESULT_DIR / f'{gse_id}_age_info.csv')
+
+    if gse_id in SUPPL_DATASETS:
+        record['mode'] = 'suppl'
+        gene_df, gene_mapped, notes = expr_from_suppl(gse_id, SUPPL_DATASETS[gse_id], gse, metas)
+        probe_df = None
+    else:
+        record['mode'] = 'soft'
+        gene_df, gene_mapped, probe_df, notes = expr_from_soft(gse, metas)
+    for note in notes:
+        logging.info('  %s', note)
+    record['gene_mapped'] = gene_mapped
+
+    out = process_gene_age(gene_df, metas)
+    if out.empty:
+        raise ValueError('没有任何分组达到最小样本数')
+    out = out.sort_values('spearman_p').reset_index(drop=True)
+    out.to_csv(RESULT_DIR / f'{gse_id}_age_correlation.csv', index=False)
+
+    if probe_df is not None and gse_id in EXTRA_PROBE_LEVEL:
+        probe_out = process_gene_age(probe_df, metas)
+        if not probe_out.empty:
+            probe_out = probe_out.sort_values('spearman_p').reset_index(drop=True)
+            probe_out.to_csv(RESULT_DIR / f'{gse_id}_age_correlation_probe_level.csv', index=False)
+
+    record.update(status='completed', n_groups=out['tissue'].nunique(),
+                  n_genes=len(out), n_sig=int(out['significant'].sum()))
+    logging.info('  p<0.05: %d / FDR<0.05: %d（便于新旧对比）',
+                 int((out['spearman_p'] < 0.05).sum()), int(out['significant'].sum()))
+    return record
+
+
+def read_ids(args):
+    if args.gse:
+        ids = []
+        for g in args.gse:
+            g = g.strip().upper()
+            if not re.fullmatch(r'GSE\d+', g):
+                logging.error('非法 GSE ID，跳过: %s', g)
+                continue
+            if g not in ids:
+                ids.append(g)
+        return ids
+    with Path(args.ids_file).open(encoding='utf-8-sig') as f:
+        ids, seen = [], set()
+        for line in f:
+            g = line.split('#', 1)[0].strip().upper()
+            if re.fullmatch(r'GSE\d+', g) and g not in seen:
+                seen.add(g)
+                ids.append(g)
+    return ids
 
 
 def configure_logging():
-    """同时配置控制台和本地文件日志，返回日志文件路径。"""
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log_file = LOG_DIR / f'geo_step2_{datetime.now():%Y%m%d_%H%M%S}.log'
-    formatter = logging.Formatter(
-        '%(asctime)s [%(levelname)s] %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S',
-    )
-
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.INFO)
-    for handler in list(root_logger.handlers):
-        root_logger.removeHandler(handler)
-        handler.close()
-
-    console_handler = logging.StreamHandler()
-    console_handler.setFormatter(formatter)
-    file_handler = logging.FileHandler(log_file, encoding='utf-8')
-    file_handler.setFormatter(formatter)
-    root_logger.addHandler(console_handler)
-    root_logger.addHandler(file_handler)
+    fmt = logging.Formatter('%(asctime)s [%(levelname)s] %(message)s',
+                            datefmt='%Y-%m-%d %H:%M:%S')
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    for h in list(root.handlers):
+        root.removeHandler(h)
+        h.close()
+    for handler in (logging.StreamHandler(), logging.FileHandler(log_file, encoding='utf-8')):
+        handler.setFormatter(fmt)
+        root.addHandler(handler)
     return log_file
 
 
-def parse_age_string(age_str):
-    """从明确年龄字段或 ``91yrs`` 形式解析年龄，并限制在 0–120 岁。"""
-    if age_str is None or pd.isna(age_str):
-        return np.nan
-    text = str(age_str).strip()
-    if not text:
-        return np.nan
-
-    try:
-        age = float(text)
-        return age if 0 <= age <= 120 else np.nan
-    except ValueError:
-        pass
-
-    # 只接受直接的 age 字段，避免将 age at diagnosis 等字段当作当前年龄。
-    match = re.search(r'\bage\s*(?::|=|_|-)?\s*(\d{1,3})(?!\d)', text, re.IGNORECASE)
-    if match is None:
-        # 兼容 GSE11882 的 female_91yrs / male_85years 标题。
-        match = re.search(r'(?<!\d)(\d{1,3})\s*(?:years?|yrs?)(?![a-z])', text, re.IGNORECASE)
-    if match is None:
-        return np.nan
-
-    age = float(match.group(1))
-    return age if 0 <= age <= 120 else np.nan
-
-
-def get_metadata_list(gsm, key):
-    """将 GEOparse 的标量或列表 metadata 统一为列表。"""
-    if key not in gsm.metadata:
-        return []
-    value = gsm.metadata[key]
-    if isinstance(value, (list, tuple)):
-        return list(value)
-    return [value]
-
-
-def join_metadata(values):
-    return '; '.join(str(value).strip() for value in values if pd.notna(value) and str(value).strip())
-
-
-def extract_brain_region(characteristics):
-    for value in characteristics:
-        match = re.search(r'brain\s*region\s*[:=]\s*(.+)', str(value), re.IGNORECASE)
-        if match:
-            return match.group(1).strip()
-    return ''
-
-
-def build_age_info(gse, samples, cfg, gse_id):
-    """解析全部样本年龄，同时保留原始元数据供复核。"""
-    records = []
-    for sample in samples:
-        gsm = gse.gsms[sample]
-        titles = get_metadata_list(gsm, 'title')
-        characteristics = get_metadata_list(gsm, 'characteristics_ch1')
-
-        age_from = cfg['age_from']
-        if age_from == 'characteristics':
-            age_sources = characteristics
-        elif age_from == 'title':
-            age_sources = titles
-        elif age_from == 'title_then_characteristics':
-            age_sources = list(titles) + list(characteristics)
-        else:
-            raise ValueError(f'未知年龄来源配置: {age_from}')
-
-        age = np.nan
-        for source in age_sources:
-            age = parse_age_string(source)
-            if pd.notna(age):
-                break
-
-        record = {
-            'sample': sample,
-            'age': age,
-            'title': join_metadata(titles),
-            'characteristics': join_metadata(characteristics),
-        }
-        if cfg.get('brain_region'):
-            record['brain_region'] = extract_brain_region(characteristics)
-        records.append(record)
-
-    age_df = pd.DataFrame(records)
-    valid = age_df['age'].notna()
-    logging.info('  有效年龄样本: %d/%d', valid.sum(), len(age_df))
-    if valid.any():
-        logging.info('  年龄范围: %g-%g', age_df.loc[valid, 'age'].min(), age_df.loc[valid, 'age'].max())
-
-    failed = age_df.loc[~valid]
-    for record in failed.head(5).to_dict('records'):
-        logging.warning(
-            '  年龄未能解析: sample=%s, title=%s, characteristics=%s',
-            record['sample'], record['title'], record['characteristics'],
-        )
-    if len(failed) > 5:
-        logging.warning('  其余 %d 条未解析记录已保存在 %s_age_info.csv', len(failed) - 5, gse_id)
-    return age_df
-
-
-def build_probe_to_gene(gpl):
-    """从 GPL 注释表构建探针到首个标准基因符号的映射。"""
-    table = gpl.table
-    normalized_columns = {
-        re.sub(r'[^a-z0-9]', '', str(column).lower()): column
-        for column in table.columns
-    }
-    probe_column = next(
-        (normalized_columns[key] for key in ('id', 'idref', 'probeid') if key in normalized_columns),
-        None,
-    )
-    gene_column = next(
-        (normalized_columns[key] for key in ('genesymbol', 'genesymbols', 'gene') if key in normalized_columns),
-        None,
-    )
-    if probe_column is None or gene_column is None:
-        raise ValueError(f'GPL 注释缺少探针或基因符号列；实际列: {list(table.columns)}')
-
-    logging.info('  GPL 探针列: %s；基因符号列: %s', probe_column, gene_column)
-    probe_to_gene = {}
-    missing_tokens = {'', 'na', 'n/a', 'nan', 'none', 'null', '---'}
-    for row in table[[probe_column, gene_column]].itertuples(index=False, name=None):
-        probe_id, symbols = row
-        if pd.isna(probe_id) or pd.isna(symbols):
-            continue
-        gene = next((part.strip() for part in GENE_SPLIT_RE.split(str(symbols)) if part.strip()), '')
-        if gene.lower() in missing_tokens:
-            continue
-        probe_to_gene[str(probe_id).strip()] = gene
-    return probe_to_gene
-
-
-def collapse_to_genes(expr_df, probe_to_gene):
-    """按映射后的基因符号分组，对同基因多探针的表达取均值。"""
-    genes = pd.Series(
-        [probe_to_gene.get(str(probe).strip(), np.nan) for probe in expr_df.index],
-        index=expr_df.index,
-    )
-    mapped = genes.notna()
-    if not mapped.any():
-        return pd.DataFrame(columns=expr_df.columns)
-    gene_expr = expr_df.loc[mapped].copy()
-    gene_expr.index = genes.loc[mapped].to_numpy()
-    gene_expr.index.name = 'gene'
-    return gene_expr.groupby(level=0, sort=True).mean()
-
-
-def safe_spearmanr(x, y):
-    """计算成对完整样本的 Spearman 相关，返回 r、p 和实际样本数。"""
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
-    mask = np.isfinite(x) & np.isfinite(y)
-    n = int(mask.sum())
-    if n < 3 or np.unique(x[mask]).size < 2 or np.unique(y[mask]).size < 2:
-        return np.nan, np.nan, n
-    r, p = spearmanr(x[mask], y[mask])
-    return float(r), float(p), n
-
-
-def apply_fdr(result_df, label):
-    """使用 Benjamini-Hochberg 校正；缺少 statsmodels 时绝不以原 p 值代替。"""
-    global FDR_WARNING_EMITTED
-    result_df = result_df.copy()
-    result_df['spearman_fdr'] = np.nan
-    result_df['significant'] = False
-    if result_df.empty:
-        return result_df
-
-    pvals = result_df['spearman_p'].to_numpy(dtype=float)
-    valid = np.isfinite(pvals)
-    if multipletests is None:
-        if not FDR_WARNING_EMITTED:
-            logging.warning('statsmodels 未安装，spearman_fdr 置为 NaN，significant 全为 False')
-            FDR_WARNING_EMITTED = True
-    elif valid.any():
-        corrected = np.full(len(result_df), np.nan)
-        corrected[valid] = multipletests(pvals[valid], method='fdr_bh')[1]
-        result_df['spearman_fdr'] = corrected
-        result_df['significant'] = result_df['spearman_fdr'] < 0.05
-
-    logging.info('  %s p<0.05: %d', label, int((result_df['spearman_p'] < 0.05).sum()))
-    logging.info('  %s FDR<0.05: %d', label, int(result_df['significant'].sum()))
-    return result_df
-
-
-def calculate_correlations(expr_df, age_df, id_column, label):
-    """对探针或基因表达矩阵逐行计算年龄相关性。"""
-    ages = age_df.set_index('sample')['age']
-    valid_samples = [sample for sample in expr_df.columns if sample in ages.index and pd.notna(ages[sample])]
-    age_values = ages.loc[valid_samples].to_numpy(dtype=float)
-    results = []
-
-    for i, (feature_id, row) in enumerate(expr_df[valid_samples].iterrows()):
-        r, p, n = safe_spearmanr(age_values, row.to_numpy(dtype=float))
-        if np.isfinite(r) and np.isfinite(p):
-            results.append({
-                id_column: feature_id,
-                'spearman_r': r,
-                'spearman_p': p,
-                'n_samples': n,
-            })
-        if (i + 1) % 5000 == 0:
-            logging.info('  %s进度: %d/%d', label, i + 1, len(expr_df))
-
-    columns = [id_column, 'spearman_r', 'spearman_p', 'n_samples']
-    result_df = pd.DataFrame(results, columns=columns)
-    result_df = apply_fdr(result_df, label)
-    return result_df.sort_values('spearman_p', kind='mergesort').reset_index(drop=True)
-
-
-def save_result(result_df, output_file, label):
-    result_df.to_csv(output_file, index=False)
-    logging.info('  %s结果已保存: %s', label, output_file)
-
-
-def analyze_dataset(gse_id, cfg):
-    logging.info('=' * 70)
-    logging.info('%s: %s 衰老分析', gse_id, cfg['tissue'])
-    logging.info('=' * 70)
-
-    cache_exists = (DATA_DIR / gse_id).exists()
-    logging.info('  %s %s...', '读取缓存' if cache_exists else '下载', gse_id)
-    gse = GEOparse.get_GEO(gse_id, destdir=str(DATA_DIR), silence=True)
-    gsm_df = gse.pivot_samples('VALUE')
-    logging.info('  样本数: %d，探针数: %d', gsm_df.shape[1], gsm_df.shape[0])
-
-    samples = list(gsm_df.columns)
-    age_df = build_age_info(gse, samples, cfg, gse_id)
-    age_file = RESULT_DIR / f'{gse_id}_age_info.csv'
-    age_df.to_csv(age_file, index=False)
-    logging.info('  年龄信息已保存: %s', age_file)
-
-    n_valid = int(age_df['age'].notna().sum())
-    if n_valid < 10:
-        logging.warning('  有效样本太少，跳过相关分析')
-        return None
-    if n_valid < 30:
-        logging.warning('  有效样本仅 %d，Spearman 功效较低，FDR 结果需谨慎解释', n_valid)
-
-    if not gse.gpls:
-        raise ValueError(f'{gse_id} 缺少 GPL 注释，无法生成基因级结果')
-    gpl = next(iter(gse.gpls.values()))
-    logging.info('  探针 → 基因映射...')
-    probe_to_gene = build_probe_to_gene(gpl)
-    logging.info('  GPL 中有基因符号的探针数: %d', len(probe_to_gene))
-    mapped_probe_count = sum(str(probe).strip() in probe_to_gene for probe in gsm_df.index)
-    logging.info('  表达矩阵中成功映射探针数: %d/%d', mapped_probe_count, len(gsm_df))
-
-    if cfg['level'] == 'both':
-        logging.info('  计算 GSE8479 探针级 Spearman 相关...')
-        probe_result = calculate_correlations(gsm_df, age_df, 'probe_id', '探针级')
-        save_result(
-            probe_result,
-            RESULT_DIR / f'{gse_id}_age_correlation_probe_level.csv',
-            '探针级',
-        )
-
-    logging.info('  合并到基因级别（同基因多探针取均值）...')
-    gene_expr = collapse_to_genes(gsm_df, probe_to_gene)
-    logging.info('  基因数: %d', len(gene_expr))
-    if gene_expr.empty:
-        raise ValueError(f'{gse_id} 没有可映射到基因的表达探针')
-
-    logging.info('  计算基因级 Spearman 相关...')
-    gene_result = calculate_correlations(gene_expr, age_df, 'gene', '基因级')
-    save_result(gene_result, RESULT_DIR / f'{gse_id}_age_correlation.csv', '基因级')
-    return gene_result
-
-
-def log_dependency_versions():
-    logging.info(
-        '依赖版本: Python=%s, pandas=%s, numpy=%s, scipy=%s, GEOparse=%s, statsmodels=%s',
-        sys.version.split()[0], pd.__version__, np.__version__,
-        scipy.__version__ if scipy is not None else '未安装',
-        getattr(GEOparse, '__version__', '未知') if GEOparse is not None else '未安装',
-        statsmodels.__version__ if statsmodels is not None else '未安装',
-    )
-
-
 def main():
-    parser = argparse.ArgumentParser(description='GEO 衰老分析 Step2')
-    parser.add_argument(
-        '--dataset', type=str.lower, default='all',
-        choices=['all'] + [gse_id.lower() for gse_id in DATASETS],
-        help='数据集: all, gse8479, gse11882, gse133815',
-    )
-    parser.add_argument('--list', action='store_true', help='列出支持的数据集')
+    parser = argparse.ArgumentParser(description='GEO 衰老分析 Step2（多数据集版）')
+    parser.add_argument('--gse', action='append', metavar='GSE',
+                        help='只处理指定 GSE（可重复）；缺省时读 --ids-file')
+    parser.add_argument('--ids-file', default=str(IDS_FILE),
+                        help=f'GSE 清单文件（默认 {IDS_FILE}）')
+    parser.add_argument('--list', action='store_true', help='仅列出数据集清单')
     args = parser.parse_args()
 
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
     log_file = configure_logging()
-    logging.info('本地日志: %s', log_file)
     logging.info('项目根目录: %s', PROJECT_ROOT)
-    logging.info('运行参数: dataset=%s, list=%s', args.dataset, args.list)
-    log_dependency_versions()
-
-    if args.list:
-        print('支持的数据集:')
-        for gse_id, cfg in DATASETS.items():
-            print(f"  - {gse_id}: {cfg['description']}")
-        return
-
-    missing_dependencies = [
-        name for name, module in (('GEOparse', GEOparse), ('scipy', scipy))
-        if module is None
-    ]
-    if missing_dependencies:
-        logging.error('缺少必需依赖: %s；未执行 GEO 分析', ', '.join(missing_dependencies))
-        raise SystemExit(1)
-
-    logging.info('=' * 70)
-    logging.info('GEO 衰老分析 Step2')
-    logging.info('=' * 70)
-
-    selected = list(DATASETS) if args.dataset == 'all' else [args.dataset.upper()]
-    results = {}
-    for gse_id in selected:
-        try:
-            results[gse_id] = analyze_dataset(gse_id, DATASETS[gse_id])
-        except Exception:
-            results[gse_id] = None
-            logging.exception('%s 分析失败', gse_id)
-
-    logging.info('=' * 70)
-    logging.info('分析完成汇总:')
-    logging.info('-' * 70)
-    for gse_id in selected:
-        result_df = results.get(gse_id)
-        if result_df is None:
-            logging.info('%s: 分析失败或有效样本不足', gse_id)
-            continue
-        logging.info(
-            '%s: %d 个基因, p<0.05=%d, FDR<0.05=%d',
-            gse_id, len(result_df),
-            int((result_df['spearman_p'] < 0.05).sum()),
-            int(result_df['significant'].sum()),
-        )
-    logging.info('=' * 70)
-    logging.info('结果目录: %s', RESULT_DIR)
     logging.info('日志文件: %s', log_file)
-    logging.info('完成')
+    if GEOparse is None:
+        logging.error('缺少依赖 GEOparse，无法继续')
+        return 2
+    if multipletests is None:
+        logging.warning('statsmodels 不可用，FDR 使用内置 BH 实现')
+
+    ids = read_ids(args)
+    if args.list:
+        for g in ids:
+            mode = 'suppl' if g in SUPPL_DATASETS else 'soft'
+            print(f'{g}  mode={mode}')
+        return 0
+    if not ids:
+        logging.error('清单为空: %s', args.ids_file)
+        return 2
+
+    RESULT_DIR.mkdir(parents=True, exist_ok=True)
+    records = []
+    for gse_id in ids:
+        logging.info('=' * 70)
+        logging.info('%s 开始分析', gse_id)
+        rec = {'gse_id': gse_id, 'status': '', 'reason': ''}
+        try:
+            rec = process_dataset(gse_id)
+            logging.info('%s 完成: %d 组, %d 基因, %d 显著(FDR<0.05)',
+                         gse_id, rec['n_groups'], rec['n_genes'], rec['n_sig'])
+        except FileNotFoundError as exc:
+            rec.update(status='missing_data', reason=str(exc))
+            logging.warning('%s 数据缺失: %s', gse_id, exc)
+        except Exception as exc:
+            rec.update(status='failed', reason=f'{type(exc).__name__}: {exc}')
+            logging.exception('%s 分析失败', gse_id)
+        records.append(rec)
+        pd.DataFrame(records).to_csv(RESULT_DIR / 'geo_step2_manifest.csv', index=False)
+
+    logging.info('=' * 70)
+    counts = pd.Series([r['status'] for r in records]).value_counts().to_dict()
+    logging.info('汇总: %s', counts)
+    logging.info('结果目录: %s', RESULT_DIR)
+    return 1 if counts.get('failed') or counts.get('missing_data') else 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

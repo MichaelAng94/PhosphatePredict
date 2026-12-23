@@ -15,6 +15,8 @@
 | 3 | L256、L395 | 基因符号按 `';'` 切分取首个 | GPL570（GSE11882、GSE133815）的多基因探针用 `///` 分隔，结果会产出 `ABC /// DEF` 这类"基因名"，下游按基因符号匹配时全部丢失 |
 | 4 | L150–164 | GSE8479 只输出探针级结果，没有探针→基因映射 | 下游整合评分按基因符号匹配，GSE8479 的年龄相关性实际贡献为 0 |
 
+> **勘误（2026-12-23）**：上表 #2 判断有误。`statsmodels.stats.multitest.fdrcorrection` 是真实存在的函数；`data/` 下旧结果中 `fdr > p` 的 BH 形态也证明旧运行的 FDR 确实算了。因此旧结果不需要因为"FDR 失效"而全部重跑（但因 `///` 切分和未按组织分层等原因仍建议重跑）。实现层面仍按 §2.2 统一改用 `multipletests`。
+
 ### P1：影响数据质量与可追溯性
 
 | # | 位置 | 问题 | 影响 |
@@ -301,4 +303,28 @@ python aging_analysis/geo/download_geo_datasets.py --ids-file geo_ids.txt
 - 各数据集 `GSE*_RAW.tar` 未下载（GSE164471 为 14 GB 原始测序文件，无必要）。
 - **GSE182338 实为 48 名供体、120 个样本**：LEP 61 + MEP 59，同一供体多细胞类型，必须按供体聚合或分层，不能把 120 当独立样本。
 - 年龄字段在三个数据集中均 100% 完整，无缺失。
+
+## 7. 多数据集版实施记录（2026-12-23，已改代码，未运行分析）
+
+针对 `geo_priority_ids.txt` 的 21 个数据集重写 `aging_analysis/geo/aging_analysis_step2_geo.py`（不再是旧 3 数据集的硬编码流程）：
+
+- **路径**：`PROJECT_ROOT` 派生，只读本地缓存（不联网下载）；结果与年龄信息统一写入 `data/`；日志写 `logs/geo_step2_*.log`；汇总写 `data/geo_step2_manifest.csv`（单数据集失败不阻断后续，但若有 failed/missing_data 退出码为 1）。
+- **数据集入口**：默认读 `geo_priority_ids.txt`，也支持 `--gse`（可重复）和 `--ids-file`；`--list` 列出各数据集走的通道（soft / suppl）。
+- **两条表达通道**：
+  - `soft`：GEOparse 读 family soft（或 series_matrix 回退），跨平台合并探针→符号映射（兼容 `Gene Symbol`/`Gene symbol`/`SYMBOL` 等列名，按 `///`、`|`、`;` 切分），合并到基因级。
+  - `suppl`：针对 SOFT 无表达值的三个 RNA-seq 系列，读取已下载的补充文件并按 GSM 关联、CPM+log2 标准化：
+    - `GSE164471`：`ENSG_counts_annotated` 文件，符号取 `HG19en82 Gene Name` 列，列名去 `_COUNT` 后按 title 关联；
+    - `GSE193141`：符号取 `GeneSymbol`，列名（`RNA_CR_xxx`）与 title 直接关联；
+    - `GSE182338`：用 `(strain_id, LEP/MEP)` 复合键关联（同键多 GSM 时不强行配对），ENSG→symbol 走 mygene 在线查询并缓存到 `data/ensg_to_symbol_map.csv`，失败时保留 ENSG ID 并在 manifest 标记 `gene_mapped=False`。
+- **年龄解析**：支持小数年龄（`age: 45.12`）、`Age(yrs.): 34`、`age (y): 19.7` 等格式，范围校验 0–120；数值缺失时尝试 title（`91yrs`/`Age_71`）；纯分类标签（如 Young/Old）若恰好两档且方向明确则编码为 0/1 并记录到 manifest 的 `binary_age`（GSE25941、GSE38718、GSE28422 属于这种情况），无法判断的标签只记入 `age_label` 不猜。`age group` 字段跳过不当作数值。
+- **分层与基线过滤**：按 `tissue`（必要时加 `region`/`cell type`/LEP·MEP）分组算 Spearman，组内 BH-FDR（`multipletests`；statsmodels 不可用时按 §2.2 置 NaN 且 `significant=False`）。GSE47881、GSE28422 按标题只保留训练前基线样本。GSE182338 会按 LEP/MEP 分组，避免同供体两类细胞混算。每组最少 10 个样本。
+- **GSE8479**：不在优先级清单里（旧结果已在 `data/`），如需重跑用 `--gse GSE8479`，会额外输出 `_age_correlation_probe_level.csv`。GSE11882 只有 series matrix（无 GPL 注释），直接重跑会退化为探针级，不建议覆盖现有基因级结果。
+- **旧结果说明**：`data/` 下已有的 `GSE8479/GSE11882/GSE133815` 三个 `_age_correlation.csv` 的 FDR 是真实计算的，但它们用的是旧版 age_info 格式且未按脑区/组织分层，如需统一格式可单独重跑。
+- **验证情况**：已通过 `py_compile`；向量化 Spearman 与 `scipy.stats.spearmanr` 在随机数据上 r、p 一致；年龄解析、pre/post 过滤、二分类年龄编码均做了纯函数自检。未在 WSL 上运行真实 GEO 分析。
+- **待 WSL 运行确认**：
+  1. `GSE65219` 的 family soft 未同步到本机 `data/`，在 WSL 上运行时若不存在会记为 `missing_data`。
+  2. 本机样本中 `GSE1428`（前几个 GSM 的 characteristics 未显示年龄）与 `GSE674`（双平台，`C1-U133B` 等标题）的年龄字段是否能全部解析，需看运行日志与 `_age_info.csv`。
+  3. GSE11882 的 `gene_symbol` 列、GSE8479（GPL2700）的列名是否被 `GENE_SYMBOL_COLUMNS` 覆盖，若日志报"未找到 ID/Gene Symbol 列"需补列名。
+  4. `aging_comprehensive_analysis.py` 尚未适配（仍用旧预测列名、`load_geo_age_results` 默认读 `aging_analysis/geo/results` 而非 `data`、`build_platform_map` 未调用）；本版 step2 输出的 `tissue` 列在旧 `load_geo_age_results` 中会被忽略（只保留 gene/correlation/p/fdr 并覆盖同名分组行），多组织数据集的多个分组会在整合时互相覆盖，后续接 comprehensive 前需先处理这一点。
+
 
