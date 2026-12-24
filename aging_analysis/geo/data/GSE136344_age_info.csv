@@ -1,0 +1,31 @@
+gsm,title,age,age_label,tissue,region,platform
+GSM4047076,Muscle_young_biological rep1,19.7,,vastus lateralis muscle,,GPL5175
+GSM4047077,Muscle_young_biological rep2,20.9,,vastus lateralis muscle,,GPL5175
+GSM4047078,Muscle_young_biological rep3,19.1,,vastus lateralis muscle,,GPL5175
+GSM4047079,Muscle_young_biological rep4,20.5,,vastus lateralis muscle,,GPL5175
+GSM4047080,Muscle_young_biological rep5,27.9,,vastus lateralis muscle,,GPL5175
+GSM4047081,Muscle_young_biological rep6,18.2,,vastus lateralis muscle,,GPL5175
+GSM4047082,Muscle_young_biological rep7,25.3,,vastus lateralis muscle,,GPL5175
+GSM4047083,Muscle_young_biological rep8,21.3,,vastus lateralis muscle,,GPL5175
+GSM4047084,Muscle_young_biological rep9,21.1,,vastus lateralis muscle,,GPL5175
+GSM4047085,Muscle_young_biological rep10,24.9,,vastus lateralis muscle,,GPL5175
+GSM4047086,Muscle_young_biological rep11,20.5,,vastus lateralis muscle,,GPL5175
+GSM4047087,Muscle_Old_biological rep1,74.1,,vastus lateralis muscle,,GPL5175
+GSM4047088,Muscle_Old_biological rep2,72.5,,vastus lateralis muscle,,GPL5175
+GSM4047089,Muscle_Old_biological rep3,72.5,,vastus lateralis muscle,,GPL5175
+GSM4047090,Muscle_Old_biological rep4,71.8,,vastus lateralis muscle,,GPL5175
+GSM4047091,Muscle_Old_biological rep5,73.4,,vastus lateralis muscle,,GPL5175
+GSM4047092,Muscle_Old_biological rep6,73.9,,vastus lateralis muscle,,GPL5175
+GSM4047093,Muscle_Old_biological rep7,73.8,,vastus lateralis muscle,,GPL5175
+GSM4047094,Muscle_Old_biological rep8,74.4,,vastus lateralis muscle,,GPL5175
+GSM4047095,Muscle_Old_biological rep9,72.8,,vastus lateralis muscle,,GPL5175
+GSM4047096,Muscle_Old_biological rep10,73.5,,vastus lateralis muscle,,GPL5175
+GSM4047097,Muscle_Old_biological rep11,73.4,,vastus lateralis muscle,,GPL5175
+GSM4047098,Muscle_Old_biological rep12,73.8,,vastus lateralis muscle,,GPL5175
+GSM4047099,Muscle_Old SX_biological rep1,74.7,,vastus lateralis muscle,,GPL5175
+GSM4047100,Muscle_Old SX_biological rep2,74.1,,vastus lateralis muscle,,GPL5175
+GSM4047101,Muscle_Old SX_biological rep3,73.0,,vastus lateralis muscle,,GPL5175
+GSM4047102,Muscle_Old SX_biological rep4,73.3,,vastus lateralis muscle,,GPL5175
+GSM4047103,Muscle_Old SX_biological rep5,69.3,,vastus lateralis muscle,,GPL5175
+GSM4047104,Muscle_Old SX_biological rep6,75.1,,vastus lateralis muscle,,GPL5175
+GSM4047105,Muscle_Old SX_biological rep7,73.1,,vastus lateralis muscle,,GPL5175

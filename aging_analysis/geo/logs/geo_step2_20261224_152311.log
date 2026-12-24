@@ -1,0 +1,288 @@
+2026-12-24 15:23:11 [INFO] 项目根目录: /mnt/d/PhosphatePredict
+2026-12-24 15:23:11 [INFO] 日志文件: /mnt/d/PhosphatePredict/aging_analysis/geo/logs/geo_step2_20261224_152311.log
+2026-12-24 15:23:11 [INFO] ======================================================================
+2026-12-24 15:23:11 [INFO] GSE5086 开始分析
+2026-12-24 15:23:16 [INFO]   [GPL570] 探针 54675 → 基因 22880（映射覆盖 83.7%，样本 81）
+2026-12-24 15:23:16 [INFO]   GPL570: 用列 [Gene Symbol] 映射 45782 个探针
+2026-12-24 15:23:17 [INFO]   p<0.05: 3609 / FDR<0.05: 239（便于新旧对比）
+2026-12-24 15:23:17 [INFO] GSE5086 完成: 1 组, 22880 基因, 239 显著(FDR<0.05)
+2026-12-24 15:23:17 [INFO] ======================================================================
+2026-12-24 15:23:17 [INFO] GSE164471 开始分析
+2026-12-24 15:23:17 [INFO]   补充列 53 / 63 合并到 53 个 GSM
+2026-12-24 15:23:17 [INFO]   样本 53，文库大小中位 6.16e+07；过滤后保留 12490 / 57773 行（CPM>=1 于至少 27 样本）
+2026-12-24 15:23:17 [INFO]   suppl: GSE164471_suppl/GSE164471_GESTALT_Muscle_ENSG_counts_annotated.csv.gz
+2026-12-24 15:23:17 [INFO]   p<0.05: 1073 / FDR<0.05: 16（便于新旧对比）
+2026-12-24 15:23:17 [INFO] GSE164471 完成: 1 组, 12450 基因, 16 显著(FDR<0.05)
+2026-12-24 15:23:17 [INFO] ======================================================================
+2026-12-24 15:23:17 [INFO] GSE58137 开始分析
+2026-12-24 15:23:28 [INFO]   [GPL6947] 探针 21394 → 基因 15021（映射覆盖 90.9%，样本 253）
+2026-12-24 15:23:28 [INFO]   [GPL10558] 探针 21394 → 基因 15054（映射覆盖 90.9%，样本 106）
+2026-12-24 15:23:28 [INFO]   GPL6947: 用列 [Symbol] 映射 36157 个探针
+2026-12-24 15:23:28 [INFO]   GPL10558: 用列 [Symbol] 映射 44837 个探针
+2026-12-24 15:23:28 [INFO]   p<0.05: 3992 / FDR<0.05: 95（便于新旧对比）
+2026-12-24 15:23:28 [INFO] GSE58137 完成: 2 组, 30075 基因, 95 显著(FDR<0.05)
+2026-12-24 15:23:28 [INFO] ======================================================================
+2026-12-24 15:23:28 [INFO] GSE18876 开始分析
+2026-12-24 15:23:32 [INFO]   [GPL5175] 探针→基因映射为空，保留探针级结果（22011 探针 × 98 样本）
+2026-12-24 15:23:32 [INFO]   GPL5175: 未找到 ID/Gene Symbol 列 (cols=['ID', 'GB_LIST', 'SPOT_ID', 'seqname', 'RANGE_GB', 'RANGE_STRAND', 'RANGE_START', 'RANGE_STOP']...)
+2026-12-24 15:23:32 [INFO]   p<0.05: 1751 / FDR<0.05: 51（便于新旧对比）
+2026-12-24 15:23:32 [INFO] GSE18876 完成: 1 组, 22011 基因, 51 显著(FDR<0.05)
+2026-12-24 15:23:32 [INFO] ======================================================================
+2026-12-24 15:23:32 [INFO] GSE61260 开始分析
+2026-12-24 15:23:32 [ERROR] GSE61260 分析失败
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/indexes/base.py", line 3812, in get_loc
+    return self._engine.get_loc(casted_key)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "pandas/_libs/index.pyx", line 167, in pandas._libs.index.IndexEngine.get_loc
+  File "pandas/_libs/index.pyx", line 196, in pandas._libs.index.IndexEngine.get_loc
+  File "pandas/_libs/hashtable_class_helper.pxi", line 7088, in pandas._libs.hashtable.PyObjectHashTable.get_item
+  File "pandas/_libs/hashtable_class_helper.pxi", line 7096, in pandas._libs.hashtable.PyObjectHashTable.get_item
+KeyError: 'ID_REF'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 712, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 602, in process_dataset
+    gene_dfs, probe_dfs, gene_mapped, notes = expr_from_soft(gse, metas)
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 266, in expr_from_soft
+    full = gse.pivot_samples('VALUE')          # probes × samples（多平台时行集为并集）
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/GEOparse/GEOTypes.py", line 853, in pivot_samples
+    ndf = concat(data).pivot(index=index, values=values, columns="name")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/frame.py", line 9366, in pivot
+    return pivot(self, index=index, columns=columns, values=values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/reshape/pivot.py", line 553, in pivot
+    index_list = [data[idx] for idx in com.convert_to_list_like(index)]
+                  ~~~~^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/frame.py", line 4113, in __getitem__
+    indexer = self.columns.get_loc(key)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/indexes/base.py", line 3819, in get_loc
+    raise KeyError(key) from err
+KeyError: 'ID_REF'
+2026-12-24 15:23:32 [INFO] ======================================================================
+2026-12-24 15:23:32 [INFO] GSE193141 开始分析
+2026-12-24 15:23:33 [INFO]   补充列 159 / 160 合并到 159 个 GSM
+2026-12-24 15:23:33 [INFO]   样本 159，文库大小中位 2.85e+07；过滤后保留 14400 / 60664 行（CPM>=1 于至少 80 样本）
+2026-12-24 15:23:33 [INFO]   suppl: GSE193141_suppl/GSE193141_rna_counts_011622.csv.gz
+2026-12-24 15:23:34 [INFO]   p<0.05: 5253 / FDR<0.05: 3383（便于新旧对比）
+2026-12-24 15:23:34 [INFO] GSE193141 完成: 1 组, 14391 基因, 3383 显著(FDR<0.05)
+2026-12-24 15:23:34 [INFO] ======================================================================
+2026-12-24 15:23:34 [INFO] GSE65219 开始分析
+2026-12-24 15:23:45 [INFO]   [GPL15988] 探针→基因映射为空，保留探针级结果（47322 探针 × 176 样本）
+2026-12-24 15:23:45 [INFO]   GPL15988: 未找到 ID/Gene Symbol 列 (cols=['ID', 'GB_ACC', 'GENE SYMBOL', 'GENE DESCRIPTION']...)
+2026-12-24 15:23:46 [INFO]   p<0.05: 16847 / FDR<0.05: 12540（便于新旧对比）
+2026-12-24 15:23:46 [INFO] GSE65219 完成: 1 组, 47322 基因, 12540 显著(FDR<0.05)
+2026-12-24 15:23:46 [INFO] ======================================================================
+2026-12-24 15:23:46 [INFO] GSE71620 开始分析
+2026-12-24 15:23:59 [INFO]   [GPL11532] 探针→基因映射为空，保留探针级结果（33297 探针 × 420 样本）
+2026-12-24 15:23:59 [INFO]   GPL11532: 未找到 ID/Gene Symbol 列 (cols=['ID', 'GB_LIST', 'SPOT_ID', 'seqname', 'RANGE_GB', 'RANGE_STRAND', 'RANGE_START', 'RANGE_STOP']...)
+2026-12-24 15:24:00 [INFO]   p<0.05: 13297 / FDR<0.05: 10661（便于新旧对比）
+2026-12-24 15:24:00 [INFO] GSE71620 完成: 1 组, 33297 基因, 10661 显著(FDR<0.05)
+2026-12-24 15:24:00 [INFO] ======================================================================
+2026-12-24 15:24:00 [INFO] GSE96749 开始分析
+2026-12-24 15:24:02 [INFO]   [GPL23191] 探针→基因映射为空，保留探针级结果（19807 探针 × 73 样本）
+2026-12-24 15:24:02 [INFO]   GPL23191: 未找到 ID/Gene Symbol 列 (cols=['ID', 'ORF', 'GB_ACC', 'Oligo', 'Description', 'SPOT_ID']...)
+2026-12-24 15:24:02 [INFO]   p<0.05: 1782 / FDR<0.05: 2（便于新旧对比）
+2026-12-24 15:24:02 [INFO] GSE96749 完成: 1 组, 19807 基因, 2 显著(FDR<0.05)
+2026-12-24 15:24:02 [INFO] ======================================================================
+2026-12-24 15:24:02 [INFO] GSE107037 开始分析
+2026-12-24 15:24:05 [INFO]   [GPL570] 探针 54675 → 基因 22880（映射覆盖 83.7%，样本 33）
+2026-12-24 15:24:05 [INFO]   GPL570: 用列 [Gene Symbol] 映射 45782 个探针
+2026-12-24 15:24:05 [INFO]   p<0.05: 923 / FDR<0.05: 0（便于新旧对比）
+2026-12-24 15:24:05 [INFO] GSE107037 完成: 1 组, 22880 基因, 0 显著(FDR<0.05)
+2026-12-24 15:24:05 [INFO] ======================================================================
+2026-12-24 15:24:05 [INFO] GSE96750 开始分析
+2026-12-24 15:24:06 [INFO]   [GPL23191] 探针→基因映射为空，保留探针级结果（19807 探针 × 57 样本）
+2026-12-24 15:24:06 [INFO]   GPL23191: 未找到 ID/Gene Symbol 列 (cols=['ID', 'ORF', 'GB_ACC', 'Oligo', 'Description', 'SPOT_ID']...)
+2026-12-24 15:24:06 [INFO]   p<0.05: 1883 / FDR<0.05: 1（便于新旧对比）
+2026-12-24 15:24:06 [INFO] GSE96750 完成: 1 组, 19807 基因, 1 显著(FDR<0.05)
+2026-12-24 15:24:06 [INFO] ======================================================================
+2026-12-24 15:24:06 [INFO] GSE47881 开始分析
+2026-12-24 15:24:11 [INFO]   标题基线过滤: 保留 45/89
+2026-12-24 15:24:12 [INFO]   [GPL570] 探针 54675 → 基因 22880（映射覆盖 83.7%，样本 45）
+2026-12-24 15:24:12 [INFO]   GPL570: 用列 [Gene Symbol] 映射 45782 个探针
+2026-12-24 15:24:12 [INFO]   p<0.05: 5418 / FDR<0.05: 2116（便于新旧对比）
+2026-12-24 15:24:12 [INFO] GSE47881 完成: 1 组, 22880 基因, 2116 显著(FDR<0.05)
+2026-12-24 15:24:12 [INFO] ======================================================================
+2026-12-24 15:24:12 [INFO] GSE25941 开始分析
+2026-12-24 15:24:15 [INFO]   分类年龄二值编码: Young=0/Old=1（36 样本）
+2026-12-24 15:24:16 [INFO]   [GPL570] 探针 54675 → 基因 22880（映射覆盖 83.7%，样本 36）
+2026-12-24 15:24:16 [INFO]   GPL570: 用列 [Gene Symbol] 映射 45782 个探针
+2026-12-24 15:24:16 [INFO]   p<0.05: 4630 / FDR<0.05: 1588（便于新旧对比）
+2026-12-24 15:24:16 [INFO] GSE25941 完成: 1 组, 22880 基因, 1588 显著(FDR<0.05)
+2026-12-24 15:24:16 [INFO] ======================================================================
+2026-12-24 15:24:16 [INFO] GSE69832 开始分析
+2026-12-24 15:24:18 [INFO]   [GPL6244] 探针→基因映射为空，保留探针级结果（15479 探针 × 43 样本）
+2026-12-24 15:24:18 [INFO]   GPL6244: 未找到 ID/Gene Symbol 列 (cols=['ID', 'GB_LIST', 'SPOT_ID', 'seqname', 'RANGE_GB', 'RANGE_STRAND', 'RANGE_START', 'RANGE_STOP']...)
+2026-12-24 15:24:18 [INFO]   p<0.05: 3032 / FDR<0.05: 362（便于新旧对比）
+2026-12-24 15:24:18 [INFO] GSE69832 完成: 1 组, 15479 基因, 362 显著(FDR<0.05)
+2026-12-24 15:24:18 [INFO] ======================================================================
+2026-12-24 15:24:18 [INFO] GSE141255 开始分析
+2026-12-24 15:24:18 [ERROR] GSE141255 分析失败
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/indexes/base.py", line 3812, in get_loc
+    return self._engine.get_loc(casted_key)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "pandas/_libs/index.pyx", line 167, in pandas._libs.index.IndexEngine.get_loc
+  File "pandas/_libs/index.pyx", line 196, in pandas._libs.index.IndexEngine.get_loc
+  File "pandas/_libs/hashtable_class_helper.pxi", line 7088, in pandas._libs.hashtable.PyObjectHashTable.get_item
+  File "pandas/_libs/hashtable_class_helper.pxi", line 7096, in pandas._libs.hashtable.PyObjectHashTable.get_item
+KeyError: 'ID_REF'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 712, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 602, in process_dataset
+    gene_dfs, probe_dfs, gene_mapped, notes = expr_from_soft(gse, metas)
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 266, in expr_from_soft
+    full = gse.pivot_samples('VALUE')          # probes × samples（多平台时行集为并集）
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/GEOparse/GEOTypes.py", line 853, in pivot_samples
+    ndf = concat(data).pivot(index=index, values=values, columns="name")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/frame.py", line 9366, in pivot
+    return pivot(self, index=index, columns=columns, values=values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/reshape/pivot.py", line 553, in pivot
+    index_list = [data[idx] for idx in com.convert_to_list_like(index)]
+                  ~~~~^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/frame.py", line 4113, in __getitem__
+    indexer = self.columns.get_loc(key)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pandas/core/indexes/base.py", line 3819, in get_loc
+    raise KeyError(key) from err
+KeyError: 'ID_REF'
+2026-12-24 15:24:18 [INFO] ======================================================================
+2026-12-24 15:24:18 [INFO] GSE182338 开始分析
+2026-12-24 15:24:19 [INFO]   mygene 补齐 34623 个 ENSG→symbol ...
+2026-12-24 15:24:19 [INFO] querying 1-1000 ...
+2026-12-24 15:24:22 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:23 [INFO] querying 1001-2000 ...
+2026-12-24 15:24:24 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:25 [INFO] querying 2001-3000 ...
+2026-12-24 15:24:25 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:26 [INFO] querying 3001-4000 ...
+2026-12-24 15:24:27 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:28 [INFO] querying 4001-5000 ...
+2026-12-24 15:24:29 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:30 [INFO] querying 5001-6000 ...
+2026-12-24 15:24:31 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:32 [INFO] querying 6001-7000 ...
+2026-12-24 15:24:33 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:34 [INFO] querying 7001-8000 ...
+2026-12-24 15:24:35 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:36 [INFO] querying 8001-9000 ...
+2026-12-24 15:24:37 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:38 [INFO] querying 9001-10000 ...
+2026-12-24 15:24:39 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:40 [INFO] querying 10001-11000 ...
+2026-12-24 15:24:41 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:42 [INFO] querying 11001-12000 ...
+2026-12-24 15:24:42 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:43 [INFO] querying 12001-13000 ...
+2026-12-24 15:24:44 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:45 [INFO] querying 13001-14000 ...
+2026-12-24 15:24:46 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:47 [INFO] querying 14001-15000 ...
+2026-12-24 15:24:48 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:49 [INFO] querying 15001-16000 ...
+2026-12-24 15:24:50 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:51 [INFO] querying 16001-17000 ...
+2026-12-24 15:24:52 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:53 [INFO] querying 17001-18000 ...
+2026-12-24 15:24:53 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:54 [INFO] querying 18001-19000 ...
+2026-12-24 15:24:55 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:56 [INFO] querying 19001-20000 ...
+2026-12-24 15:24:57 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:24:58 [INFO] querying 20001-21000 ...
+2026-12-24 15:24:59 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:00 [INFO] querying 21001-22000 ...
+2026-12-24 15:25:01 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:02 [INFO] querying 22001-23000 ...
+2026-12-24 15:25:03 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:04 [INFO] querying 23001-24000 ...
+2026-12-24 15:25:05 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:06 [INFO] querying 24001-25000 ...
+2026-12-24 15:25:06 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:07 [INFO] querying 25001-26000 ...
+2026-12-24 15:25:08 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:09 [INFO] querying 26001-27000 ...
+2026-12-24 15:25:10 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:11 [INFO] querying 27001-28000 ...
+2026-12-24 15:25:12 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:13 [INFO] querying 28001-29000 ...
+2026-12-24 15:25:14 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:15 [INFO] querying 29001-30000 ...
+2026-12-24 15:25:16 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:17 [INFO] querying 30001-31000 ...
+2026-12-24 15:25:18 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:19 [INFO] querying 31001-32000 ...
+2026-12-24 15:25:20 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:21 [INFO] querying 32001-33000 ...
+2026-12-24 15:25:22 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:23 [INFO] querying 33001-34000 ...
+2026-12-24 15:25:24 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:25 [INFO] querying 34001-34623 ...
+2026-12-24 15:25:25 [INFO] HTTP Request: POST https://mygene.info/v3/query/ "HTTP/1.1 200 OK"
+2026-12-24 15:25:26 [INFO] Finished.
+2026-12-24 15:25:26 [WARNING] 20 input query terms found dup hits:	[('ENSG00000250406', 2), ('ENSG00000261600', 2), ('ENSG00000235059', 2), ('ENSG00000268674', 3), ('E
+2026-12-24 15:25:26 [WARNING] 2818 input query terms found no hit:	['ENSG00000266999', 'ENSG00000272191', 'ENSG00000256530', 'ENSG00000224911', 'ENSG00000260822', 'ENS
+2026-12-24 15:25:26 [INFO] Pass "returnall=True" to return complete lists of duplicate or missing query terms.
+2026-12-24 15:25:26 [INFO]   在线补齐 25750 个
+2026-12-24 15:25:26 [INFO]   补充列 118 / 120 合并到 95 个 GSM
+2026-12-24 15:25:27 [INFO]   样本 95，文库大小中位 4.67e+07；过滤后保留 12061 / 34623 行（CPM>=1 于至少 48 样本）
+2026-12-24 15:25:27 [INFO]   suppl: GSE182338_suppl/GSE182338_LEP_MEP_raw_counts_matrix.csv.gz
+2026-12-24 15:25:27 [INFO]   p<0.05: 1401 / FDR<0.05: 0（便于新旧对比）
+2026-12-24 15:25:27 [INFO] GSE182338 完成: 2 组, 24122 基因, 0 显著(FDR<0.05)
+2026-12-24 15:25:27 [INFO] ======================================================================
+2026-12-24 15:25:27 [INFO] GSE136344 开始分析
+2026-12-24 15:25:28 [INFO]   [GPL5175] 探针→基因映射为空，保留探针级结果（15940 探针 × 30 样本）
+2026-12-24 15:25:28 [INFO]   GPL5175: 未找到 ID/Gene Symbol 列 (cols=['ID', 'GB_LIST', 'SPOT_ID', 'seqname', 'RANGE_GB', 'RANGE_STRAND', 'RANGE_START', 'RANGE_STOP']...)
+2026-12-24 15:25:29 [INFO]   p<0.05: 1800 / FDR<0.05: 155（便于新旧对比）
+2026-12-24 15:25:29 [INFO] GSE136344 完成: 1 组, 15940 基因, 155 显著(FDR<0.05)
+2026-12-24 15:25:29 [INFO] ======================================================================
+2026-12-24 15:25:29 [INFO] GSE38718 开始分析
+2026-12-24 15:25:30 [INFO]   分类年龄二值编码: young=0/old=1（22 样本）
+2026-12-24 15:25:31 [INFO]   [GPL570] 探针 54675 → 基因 22880（映射覆盖 83.7%，样本 22）
+2026-12-24 15:25:31 [INFO]   GPL570: 用列 [Gene Symbol] 映射 45782 个探针
+2026-12-24 15:25:31 [INFO]   p<0.05: 4512 / FDR<0.05: 1272（便于新旧对比）
+2026-12-24 15:25:31 [INFO] GSE38718 完成: 1 组, 22880 基因, 1272 显著(FDR<0.05)
+2026-12-24 15:25:31 [INFO] ======================================================================
+2026-12-24 15:25:31 [INFO] GSE1428 开始分析
+2026-12-24 15:25:32 [INFO]   分类年龄二值编码: young=0/old=1（22 样本）
+2026-12-24 15:25:32 [INFO]   [GPL96] 探针 22283 → 基因 13237（映射覆盖 95.3%，样本 22）
+2026-12-24 15:25:32 [INFO]   GPL96: 用列 [Gene Symbol] 映射 21225 个探针
+2026-12-24 15:25:32 [INFO]   p<0.05: 3186 / FDR<0.05: 20（便于新旧对比）
+2026-12-24 15:25:32 [INFO] GSE1428 完成: 1 组, 13237 基因, 20 显著(FDR<0.05)
+2026-12-24 15:25:32 [INFO] ======================================================================
+2026-12-24 15:25:32 [INFO] GSE674 开始分析
+2026-12-24 15:25:33 [INFO]   [GPL97] 探针 22577 → 基因 11198（映射覆盖 75.4%，样本 15）
+2026-12-24 15:25:33 [INFO]   [GPL96] 探针 22215 → 基因 13237（映射覆盖 95.5%，样本 15）
+2026-12-24 15:25:33 [INFO]   GPL97: 用列 [Gene Symbol] 映射 17023 个探针
+2026-12-24 15:25:33 [INFO]   GPL96: 用列 [Gene Symbol] 映射 21225 个探针
+2026-12-24 15:25:34 [INFO]   p<0.05: 2230 / FDR<0.05: 1（便于新旧对比）
+2026-12-24 15:25:34 [INFO] GSE674 完成: 2 组, 24435 基因, 1 显著(FDR<0.05)
+2026-12-24 15:25:34 [INFO] ======================================================================
+2026-12-24 15:25:34 [INFO] GSE28422 开始分析
+2026-12-24 15:25:40 [INFO]   标题基线过滤: 保留 54/110
+2026-12-24 15:25:40 [INFO]   分类年龄二值编码: Young=0/Old=1（54 样本）
+2026-12-24 15:25:42 [INFO]   [GPL570] 探针 54675 → 基因 22880（映射覆盖 83.7%，样本 54）
+2026-12-24 15:25:42 [INFO]   GPL570: 用列 [Gene Symbol] 映射 45782 个探针
+2026-12-24 15:25:42 [INFO]   p<0.05: 5219 / FDR<0.05: 2306（便于新旧对比）
+2026-12-24 15:25:42 [INFO] GSE28422 完成: 1 组, 22880 基因, 2306 显著(FDR<0.05)
+2026-12-24 15:25:42 [INFO] ======================================================================
+2026-12-24 15:25:42 [INFO] 汇总: {'completed': 19, 'failed': 2}
+2026-12-24 15:25:42 [INFO] 结果目录: /mnt/d/PhosphatePredict/aging_analysis/geo/data

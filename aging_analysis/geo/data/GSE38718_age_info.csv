@@ -1,0 +1,23 @@
+gsm,title,age,age_label,tissue,region,platform
+GSM948623,Muscle_Young Women_Rep1,0.0,young,,,GPL570
+GSM948624,Muscle_Young Women_Rep2,0.0,young,,,GPL570
+GSM948625,Muscle_Young Women_Rep3,0.0,young,,,GPL570
+GSM948626,Muscle_Young Women_Rep4,0.0,young,,,GPL570
+GSM948627,Muscle_Young Women_Rep5,0.0,young,,,GPL570
+GSM948628,Muscle_Young Women_Rep6,0.0,young,,,GPL570
+GSM948629,Muscle_Young Women_Rep7,0.0,young,,,GPL570
+GSM948630,Muscle_Young Men_Rep1,0.0,young,,,GPL570
+GSM948631,Muscle_Young Men_Rep2,0.0,young,,,GPL570
+GSM948632,Muscle_Young Men_Rep3,0.0,young,,,GPL570
+GSM948633,Muscle_Young Men_Rep4,0.0,young,,,GPL570
+GSM948634,Muscle_Young Men_Rep5,0.0,young,,,GPL570
+GSM948635,Muscle_Young Men_Rep6,0.0,young,,,GPL570
+GSM948636,Muscle_Young Men_Rep7,0.0,young,,,GPL570
+GSM948637,Muscle_Old Women_Rep1,1.0,old,,,GPL570
+GSM948638,Muscle_Old Women_Rep2,1.0,old,,,GPL570
+GSM948639,Muscle_Old Women_Rep3,1.0,old,,,GPL570
+GSM948640,Muscle_Old Women_Rep4,1.0,old,,,GPL570
+GSM948641,Muscle_Old Men_Rep1,1.0,old,,,GPL570
+GSM948642,Muscle_Old Men_Rep2,1.0,old,,,GPL570
+GSM948643,Muscle_Old Men_Rep3,1.0,old,,,GPL570
+GSM948644,Muscle_Old Men_Rep4,1.0,old,,,GPL570
