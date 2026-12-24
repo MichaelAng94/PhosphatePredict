@@ -334,5 +334,19 @@ python aging_analysis/geo/download_geo_datasets.py --ids-file geo_ids.txt
 - 单跑 GSE5086 已通过：81 样本、22880 基因，FDR<0.05 为 239；日志 `geo_step2_20261224_104344.log`。
 - 尚未改的大问题：GSE58137/GSE674 需按平台拆分；GSE182338 需处理同供体多细胞类型；RNA-seq 应补充过滤与标准化验证；接入 comprehensive 前需保留 tissue 分组，避免覆盖。
 
+### 6.12 多平台拆分与年龄/join 修复（2026-12-24，已改代码，已本地验证，待 WSL 重跑）
 
+代码改动（`aging_analysis_step2_geo.py`）：
 
+1. `parse_sample_meta` 新增 `platform` 字段；数值年龄兜底链改为 characteristics → `source_name_ch1` → title（GSE674 的年龄在 source_name 的 "NN yr old"）；数值全缺失时从 source_name/description/title 识别 young/old 标签记入 `age_label`（GSE1428 的年龄是 description 里的 Young/Older 标签），走既有二值编码。`_age_info.csv` 相应多出 `platform` 列。
+2. `expr_from_soft` 按 GSM 平台拆分：每平台用自身探针集切片 pivot 矩阵、自身 GPL 做映射（`build_probe_symbol_map` 新增 `gpl_id` 限定，不再跨平台混并），返回 `{平台: 矩阵}`；多平台系列各平台独立分析，组名带平台后缀（如 `whole_series|GPL96`），FDR 按平台分组。单平台系列的组名与行为不变（GSE5086 已有结果可对齐）。
+3. `expr_from_suppl`：
+   - GSE182338 供体级聚合：菌株段取 `parts[1]`（`25xxx_RNA_` 批次取 `parts[2]`），覆盖 `14882_71C_MEP_..` / `25391_RNA_C002R_MEP_..` / `33686_112R_org_MEP_..` / `27005_112R_MEP_..` 四类列名；同键多列（rep）均值合并到代表 GSM，即每个 供体×细胞类型 一个观察。
+   - RNA-seq 低表达过滤：CPM≥1 于过半样本的基因保留后再 log2；合并同 GSM 多列改为转置写法（`groupby(axis=1)` 已废弃）。
+4. `process_gene_age` 增 `group_tag` 参数；`process_dataset` 按平台循环调用，各数据集输出仍为单文件、`tissue` 列区分平台。
+
+本地验证（Mac，无 GEOparse）：
+- `py_compile` 通过；合成数据干跑 15 项断言全过：年龄解析四种风格、二值编码、双平台拆分端到端（r=±1、组名/FDR 分组正确）、suppl 供体级 join + CPM 过滤的数值逐一对上手算期望。
+- 真实元数据扫描：GSE58137 359/359 数值年龄（15.9–77.8；GPL6947:253 + GPL10558:106）；GSE674 30/30（20–71；GPL96/GPL97 各 15）；GSE1428 22 标签（young 10 / old 12）→ 二值编码；GSE182338 120/120 数值年龄（16–72），join 后 95 个 供体×细胞类型 列（MEP 47 / LEP 48，48 供体），CPM 过滤后 12061 行，NaN 0%。§7 待确认第 2 条（GSE1428/GSE674 年龄字段）已解决。
+
+待 WSL 重跑：`python aging_analysis/geo/aging_analysis_step2_geo.py`（全清单，命令同前）；GSE5086 重跑结果应与 `104344` 日志一致。

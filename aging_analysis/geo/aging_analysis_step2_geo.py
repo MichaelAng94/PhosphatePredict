@@ -9,9 +9,11 @@ aging_analysis_step2_geo.py - GEO 衰老分析 Step 2（多数据集版）
   geo_step2_manifest.csv     每个数据集的处理状态汇总
 
 数据来源两类：
-  1. SOFT family 文件内含表达值（芯片）：GEOparse 读取；
+  1. SOFT family 文件内含表达值（芯片）：GEOparse 读取；多平台系列按 GSM
+     平台拆分分析，组名以平台编号为后缀；
   2. RNA-seq 系列 SOFT 无表达值：按 SUPPL_DATASETS 配置读取
-     data/{GSE}_suppl/ 下的补充计数文件，并按标题规则与 GSM 关联。
+     data/{GSE}_suppl/ 下的补充计数文件，与 GSM 关联（strain_compartment
+     模式为供体级聚合，rep 多列合并到代表 GSM），低表达过滤后 CPM+log2。
 
 用法：
   python aging_analysis/geo/aging_analysis_step2_geo.py             # 处理优先级清单
@@ -134,13 +136,14 @@ def parse_age_value(raw):
 
 
 def parse_sample_meta(gsm):
-    """解析单个 GSM：返回 {age, age_label, tissue, region, title}。
+    """解析单个 GSM：返回 {gsm, title, age, age_label, tissue, region, platform}。
 
-    年龄优先取 characteristics 中键含 'age' 的字段（跳过 'age group'）；
-    非数值时记录原始标签到 age_label（用于二分类编码）。
-    characteristics 拿不到再退回 title 正则。
+    年龄取值顺序：characteristics 中键含 'age' 的字段（跳过 'age group'）→
+    source_name/title 中的 "NN yr/years" → source_name/description/title 中的
+    young/old 标签（记入 age_label，供二分类编码）。
     """
     title = (_metadata_list(gsm, 'title') or [''])[0].strip()
+    platform = (_metadata_list(gsm, 'platform_id') or [''])[0].strip()
     age = None
     age_label = ''
     tissue = ''
@@ -170,11 +173,26 @@ def parse_sample_meta(gsm):
             region = m.group(1)
 
     if age is None:
-        m = re.search(r'(\d{1,3})\s*(?:yrs?|years?|yo)\b', title, re.IGNORECASE)
-        if not m:
-            m = re.search(r'age[\s_]*(\d{1,3})', title, re.IGNORECASE)
-        if m:
-            age = parse_age_value(m.group(1))
+        source_name = (_metadata_list(gsm, 'source_name_ch1') or [''])[0].strip()
+        for text in (source_name, title):
+            m = re.search(r'(\d{1,3})\s*(?:yrs?|years?|yo)\b', text, re.IGNORECASE)
+            if not m:
+                m = re.search(r'age[\s_]*(\d{1,3})', text, re.IGNORECASE)
+            if m:
+                age = parse_age_value(m.group(1))
+                if age is not None:
+                    break
+
+    if age is None and not age_label:
+        texts = _metadata_list(gsm, 'source_name_ch1') + \
+            _metadata_list(gsm, 'description') + [title]
+        for text in texts:
+            if YOUNG_LABEL.search(text):
+                age_label = 'young'
+                break
+            if OLD_LABEL.search(text):
+                age_label = 'old'
+                break
 
     return {
         'gsm': gsm.name,
@@ -183,6 +201,7 @@ def parse_sample_meta(gsm):
         'age_label': age_label,
         'tissue': tissue,
         'region': region,
+        'platform': platform,
     }
 
 
@@ -207,19 +226,21 @@ def load_series(gse_id):
     return GEOparse.get_GEO(filepath=str(candidates[0]), destdir=str(DATA_DIR), silent=True)
 
 
-def build_probe_symbol_map(gse):
-    """合并系列内所有 GPL 的 探针→基因符号 映射。返回 (dict, 说明列表)。"""
+def build_probe_symbol_map(gse, gpl_id=None):
+    """构建 探针→基因符号 映射。gpl_id 指定时只取该平台。返回 (dict, 说明列表)。"""
     mapping = {}
     notes = []
-    for gpl_id, gpl in gse.gpls.items():
+    for cur_id, gpl in gse.gpls.items():
+        if gpl_id and cur_id != gpl_id:
+            continue
         table = gpl.table
         if table is None or table.empty:
-            notes.append(f'{gpl_id}: 无注释表')
+            notes.append(f'{cur_id}: 无注释表')
             continue
         id_col = next((c for c in ('ID', 'ID_REF') if c in table.columns), None)
         sym_col = next((c for c in GENE_SYMBOL_COLUMNS if c in table.columns), None)
         if id_col is None or sym_col is None:
-            notes.append(f'{gpl_id}: 未找到 ID/Gene Symbol 列 (cols={list(table.columns)[:8]}...)')
+            notes.append(f'{cur_id}: 未找到 ID/Gene Symbol 列 (cols={list(table.columns)[:8]}...)')
             continue
         n = 0
         for probe, sym in zip(table[id_col].astype(str), table[sym_col]):
@@ -232,33 +253,63 @@ def build_probe_symbol_map(gse):
             if sym and not sym.upper().startswith(('AFFX', 'CONTOL')):
                 mapping[probe] = sym
                 n += 1
-        notes.append(f'{gpl_id}: 用列 [{sym_col}] 映射 {n} 个探针')
+        notes.append(f'{cur_id}: 用列 [{sym_col}] 映射 {n} 个探针')
     return mapping, notes
 
 
 def expr_from_soft(gse, meta_df):
-    """芯片数据：SOFT VALUE → 基因级矩阵（探针按符号取均值）。"""
-    gsm_df = gse.pivot_samples('VALUE')          # probes × samples
-    if gsm_df.empty:
+    """芯片数据：SOFT VALUE → 基因级矩阵（探针按符号取均值）。
+
+    多平台系列按 GSM 平台拆分：每个平台用自身探针集切片、自身 GPL 做映射，
+    返回 ({平台: 基因矩阵}, {平台: 探针矩阵}, 是否基因映射, 说明列表)。
+    """
+    full = gse.pivot_samples('VALUE')          # probes × samples（多平台时行集为并集）
+    if full.empty:
         raise ValueError('SOFT 中没有 VALUE 表达矩阵')
-    sample_cols = [c for c in gsm_df.columns if c in meta_df.index]
-    gsm_df = gsm_df[sample_cols]
-    probe_map, notes = build_probe_symbol_map(gse)
-    if not probe_map:
-        logging.warning('  探针→基因映射为空，保留探针级结果')
-        return gsm_df, False, None, notes
-    gene_labels = gsm_df.index.astype(str).map(probe_map)
-    mapped_mask = pd.notna(gene_labels)
-    if not mapped_mask.any():
-        logging.warning('  映射后无剩余探针，保留探针级结果')
-        return gsm_df, False, None, notes
-    mapped = gsm_df[mapped_mask]
-    mapped = mapped.copy()
-    mapped['gene'] = gene_labels[mapped_mask]
-    gene_df = mapped.groupby('gene')[sample_cols].mean()
-    logging.info('  探针 %d → 基因 %d（映射覆盖 %.1f%%）',
-                 gsm_df.shape[0], gene_df.shape[0], 100 * len(mapped) / len(gsm_df))
-    return gene_df, True, gsm_df, notes
+    sample_cols = [c for c in full.columns if c in meta_df.index]
+    full = full[sample_cols]
+
+    platforms = (meta_df['platform'].astype(str) if 'platform' in meta_df.columns
+                 else pd.Series('unknown', index=meta_df.index))
+    gene_dfs, probe_dfs, notes = {}, {}, []
+    mapped_flags = []
+    for gpl_id in platforms.unique():
+        cols = [c for c in meta_df.index[platforms == gpl_id] if c in full.columns]
+        if not cols:
+            continue
+        gsm0 = gse.gsms.get(cols[0])
+        if gsm0 is not None and 'ID_REF' in getattr(gsm0, 'table', pd.DataFrame()).columns:
+            id_refs = set(gsm0.table['ID_REF'].astype(str))
+        else:
+            id_refs = set(full.index.astype(str))
+        sub = full.loc[full.index.astype(str).isin(id_refs), cols]
+        probe_dfs[gpl_id] = sub
+        probe_map, pl_notes = build_probe_symbol_map(gse, gpl_id)
+        notes.extend(pl_notes)
+        if not probe_map:
+            gene_dfs[gpl_id] = sub
+            mapped_flags.append(False)
+            logging.info('  [%s] 探针→基因映射为空，保留探针级结果（%d 探针 × %d 样本）',
+                         gpl_id, sub.shape[0], sub.shape[1])
+            continue
+        gene_labels = sub.index.astype(str).map(probe_map)
+        mapped_mask = pd.notna(gene_labels)
+        if not mapped_mask.any():
+            gene_dfs[gpl_id] = sub
+            mapped_flags.append(False)
+            logging.info('  [%s] 映射后无剩余探针，保留探针级结果（%d 探针 × %d 样本）',
+                         gpl_id, sub.shape[0], sub.shape[1])
+            continue
+        mapped = sub[mapped_mask].copy()
+        mapped['gene'] = gene_labels[mapped_mask]
+        gene_dfs[gpl_id] = mapped.groupby('gene')[cols].mean()
+        mapped_flags.append(True)
+        logging.info('  [%s] 探针 %d → 基因 %d（映射覆盖 %.1f%%，样本 %d）',
+                     gpl_id, sub.shape[0], gene_dfs[gpl_id].shape[0],
+                     100 * len(mapped) / len(sub), len(cols))
+    if not gene_dfs:
+        raise ValueError('各平台均无可用样本')
+    return gene_dfs, probe_dfs, all(mapped_flags), notes
 
 
 def fetch_ensg_symbols(ensg_ids):
@@ -335,44 +386,60 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
             return title_to_gsm.get(c)
         matched = {c: col_key(c) for c in df.columns if col_key(c)}
     elif cfg['join'] == 'strain_compartment':
+        # 菌株段固定在 parts[1]（RNA 批次在 parts[2]），覆盖
+        # "14882_71C_MEP_.."、"25391_RNA_C002R_MEP_.."、"33686_112R_org_MEP_.."、
+        # "27005_112R_MEP_.." 四类列名；同键多列（rep）合并到代表 GSM，供体级聚合
         def supp_key(c):
             parts = str(c).split('_')
             comp = next((p for p in parts if p in ('MEP', 'LEP')), None)
-            if len(parts) >= 2 and comp:
-                return (parts[1].upper(), comp)
-            return None
+            if comp is None:
+                return None
+            i = parts.index(comp)
+            j = 1 if len(parts) < 2 or parts[1].upper() != 'RNA' else 2
+            if j >= i:
+                return None
+            return (parts[j].upper(), comp)
         def gsm_key(title):
-            parts = title.upper().split()
-            comp = next((p for p in ('MEP', 'LEP') if p in title.upper()), None)
+            parts = str(title).upper().split()
+            comp = next((p for p in ('MEP', 'LEP') if p in parts), None)
             if parts and comp:
                 return (parts[0], comp)
             return None
         by_key = {}
         for title, gsm_id in zip(meta_df['title'], meta_df.index):
-            k = gsm_key(str(title))
+            k = gsm_key(title)
             if k:
                 by_key.setdefault(k, []).append(gsm_id)
         matched = {}
         for c in df.columns:
             k = supp_key(c)
-            ids = by_key.get(k, [])
-            if len(ids) == 1:
+            ids = by_key.get(k, []) if k else []
+            if ids:
                 matched[c] = ids[0]
     else:
         raise ValueError(f'未知 join 模式: {cfg["join"]}')
 
     if not matched:
         raise ValueError('补充文件列与 GSM 无法关联（0 列匹配）')
-    logging.info('  补充列 %d / %d 关联到 GSM', len(matched), len(df.columns))
+    n_gsms = len(set(matched.values()))
+    logging.info('  补充列 %d / %d 合并到 %d 个 GSM', len(matched), len(df.columns), n_gsms)
 
     mat = df[list(matched)].rename(columns=matched)
-    mat = mat.groupby(level=0, axis=1).mean()   # 同一 GSM 多列时合并
+    mat = mat.T.groupby(level=0).mean().T   # 同一 GSM 多列时合并
     if mat.empty:
         raise ValueError('关联后无剩余样本')
 
-    # CPM + log2，弱化测序深度差异
+    # CPM 标准化前过滤低表达基因，再 log2
     totals = mat.sum(axis=0).replace(0, np.nan)
-    mat = np.log2(mat / totals * 1e6 + 1)
+    cpm = mat / totals * 1e6
+    min_detect = max(1, int(np.ceil(mat.shape[1] / 2)))
+    keep = (cpm >= 1).sum(axis=1) >= min_detect
+    if not keep.any():
+        keep = pd.Series(True, index=mat.index)
+    logging.info('  样本 %d，文库大小中位 %.3g；过滤后保留 %d / %d 行（CPM>=1 于至少 %d 样本）',
+                 mat.shape[1], float(np.nanmedian(totals)), int(keep.sum()),
+                 len(mat), min_detect)
+    mat = np.log2(cpm[keep] + 1)
 
     ids = mat.index.astype(str)
     if symbol_map:
@@ -385,7 +452,7 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
     mapped = bool(symbol_map)
     if not mapped:
         logging.warning('  无基因符号映射，输出行 ID 保持 ENSG')
-    return gene_df, mapped, [f'suppl: {cfg["file"]}']
+    return {'': gene_df}, mapped, [f'suppl: {cfg["file"]}']
 
 
 # ─────────────────────────────────────────────────────────
@@ -423,18 +490,23 @@ def spearman_matrix(gene_expr, ages):
     })
 
 
-def process_gene_age(gene_df, meta_df):
-    """按 组织(+分区) 分组计算相关性并做组内 BH-FDR。"""
+def process_gene_age(gene_df, meta_df, group_tag=''):
+    """按 组织(+分区) 分组计算相关性并做组内 BH-FDR。
+
+    group_tag 非空时追加到组名（多平台拆分时区分平台）。
+    """
     results = []
     meta_valid = meta_df.dropna(subset=['age'])
-    has_tissue = (meta_valid.get('tissue', pd.Series(dtype=str)).astype(str)
-                  .replace('', np.nan).notna().any())
+    has_tissue = bool((meta_valid.get('tissue', pd.Series(dtype=str))
+                       .astype(str).ne('')).any())
     if has_tissue:
         groups = meta_valid.groupby(meta_valid['tissue'].replace('', 'unknown')
                                     + '|' + meta_valid['region'].replace('', '-'))
     else:
         groups = [('whole_series', meta_valid)]
     for gname, gmeta in groups:
+        if group_tag:
+            gname = f'{gname}|{group_tag}'
         cols = [c for c in gmeta.index if c in gene_df.columns]
         if len(cols) < MIN_SAMPLES:
             logging.info('  组 %s 样本不足(%d)，跳过', gname, len(cols))
@@ -523,26 +595,40 @@ def process_dataset(gse_id):
 
     if gse_id in SUPPL_DATASETS:
         record['mode'] = 'suppl'
-        gene_df, gene_mapped, notes = expr_from_suppl(gse_id, SUPPL_DATASETS[gse_id], gse, metas)
-        probe_df = None
+        gene_dfs, gene_mapped, notes = expr_from_suppl(gse_id, SUPPL_DATASETS[gse_id], gse, metas)
+        probe_dfs = {}
     else:
         record['mode'] = 'soft'
-        gene_df, gene_mapped, probe_df, notes = expr_from_soft(gse, metas)
+        gene_dfs, probe_dfs, gene_mapped, notes = expr_from_soft(gse, metas)
     for note in notes:
         logging.info('  %s', note)
     record['gene_mapped'] = gene_mapped
 
-    out = process_gene_age(gene_df, metas)
-    if out.empty:
+    multi = len(gene_dfs) > 1
+    parts = []
+    for key, gene_df in gene_dfs.items():
+        sub_metas = metas[metas['platform'].astype(str) == key] if multi else metas
+        res = process_gene_age(gene_df, sub_metas, group_tag=key if multi else '')
+        if not res.empty:
+            parts.append(res)
+    if not parts:
         raise ValueError('没有任何分组达到最小样本数')
+    out = pd.concat(parts, ignore_index=True)
     out = out.sort_values('spearman_p').reset_index(drop=True)
     out.to_csv(RESULT_DIR / f'{gse_id}_age_correlation.csv', index=False)
 
-    if probe_df is not None and gse_id in EXTRA_PROBE_LEVEL:
-        probe_out = process_gene_age(probe_df, metas)
-        if not probe_out.empty:
+    if gse_id in EXTRA_PROBE_LEVEL and probe_dfs:
+        probe_parts = []
+        for key, probe_df in probe_dfs.items():
+            sub_metas = metas[metas['platform'].astype(str) == key] if multi else metas
+            res = process_gene_age(probe_df, sub_metas, group_tag=key if multi else '')
+            if not res.empty:
+                probe_parts.append(res)
+        if probe_parts:
+            probe_out = pd.concat(probe_parts, ignore_index=True)
             probe_out = probe_out.sort_values('spearman_p').reset_index(drop=True)
-            probe_out.to_csv(RESULT_DIR / f'{gse_id}_age_correlation_probe_level.csv', index=False)
+            probe_out.to_csv(RESULT_DIR / f'{gse_id}_age_correlation_probe_level.csv',
+                             index=False)
 
     record.update(status='completed', n_groups=out['tissue'].nunique(),
                   n_genes=len(out), n_sig=int(out['significant'].sum()))
