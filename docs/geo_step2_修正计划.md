@@ -327,4 +327,12 @@ python aging_analysis/geo/download_geo_datasets.py --ids-file geo_ids.txt
   3. GSE11882 的 `gene_symbol` 列、GSE8479（GPL2700）的列名是否被 `GENE_SYMBOL_COLUMNS` 覆盖，若日志报"未找到 ID/Gene Symbol 列"需补列名。
   4. `aging_comprehensive_analysis.py` 尚未适配（仍用旧预测列名、`load_geo_age_results` 默认读 `aging_analysis/geo/results` 而非 `data`、`build_platform_map` 未调用）；本版 step2 输出的 `tissue` 列在旧 `load_geo_age_results` 中会被忽略（只保留 gene/correlation/p/fdr 并覆盖同名分组行），多组织数据集的多个分组会在整合时互相覆盖，后续接 comprehensive 前需先处理这一点。
 
+### 6.11 首次运行诊断（2026-12-24）
+
+- 原日志 `geo_step2_20261224_104010.log`：21/21 均在元数据解析处失败，原因是 GEOparse `GSM` 无 `.gsm` 属性。
+- **已修 1 行**：`gsm.gsm` → `gsm.name`。
+- 单跑 GSE5086 已通过：81 样本、22880 基因，FDR<0.05 为 239；日志 `geo_step2_20261224_104344.log`。
+- 尚未改的大问题：GSE58137/GSE674 需按平台拆分；GSE182338 需处理同供体多细胞类型；RNA-seq 应补充过滤与标准化验证；接入 comprehensive 前需保留 tissue 分组，避免覆盖。
+
+
 

@@ -1,0 +1,299 @@
+2026-12-24 10:40:10 [INFO] 项目根目录: /mnt/d/PhosphatePredict
+2026-12-24 10:40:10 [INFO] 日志文件: /mnt/d/PhosphatePredict/aging_analysis/geo/logs/geo_step2_20261224_104010.log
+2026-12-24 10:40:10 [INFO] ======================================================================
+2026-12-24 10:40:10 [INFO] GSE5086 开始分析
+2026-12-24 10:40:14 [ERROR] GSE5086 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:15 [INFO] ======================================================================
+2026-12-24 10:40:15 [INFO] GSE164471 开始分析
+2026-12-24 10:40:15 [ERROR] GSE164471 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:15 [INFO] ======================================================================
+2026-12-24 10:40:15 [INFO] GSE58137 开始分析
+2026-12-24 10:40:23 [ERROR] GSE58137 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:23 [INFO] ======================================================================
+2026-12-24 10:40:23 [INFO] GSE18876 开始分析
+2026-12-24 10:40:25 [ERROR] GSE18876 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:25 [INFO] ======================================================================
+2026-12-24 10:40:25 [INFO] GSE61260 开始分析
+2026-12-24 10:40:26 [ERROR] GSE61260 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:26 [INFO] ======================================================================
+2026-12-24 10:40:26 [INFO] GSE193141 开始分析
+2026-12-24 10:40:26 [ERROR] GSE193141 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:26 [INFO] ======================================================================
+2026-12-24 10:40:26 [INFO] GSE65219 开始分析
+2026-12-24 10:40:34 [ERROR] GSE65219 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:34 [INFO] ======================================================================
+2026-12-24 10:40:34 [INFO] GSE71620 开始分析
+2026-12-24 10:40:44 [ERROR] GSE71620 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:44 [INFO] ======================================================================
+2026-12-24 10:40:44 [INFO] GSE96749 开始分析
+2026-12-24 10:40:45 [ERROR] GSE96749 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:45 [INFO] ======================================================================
+2026-12-24 10:40:45 [INFO] GSE107037 开始分析
+2026-12-24 10:40:47 [ERROR] GSE107037 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:47 [INFO] ======================================================================
+2026-12-24 10:40:47 [INFO] GSE96750 开始分析
+2026-12-24 10:40:48 [ERROR] GSE96750 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:48 [INFO] ======================================================================
+2026-12-24 10:40:48 [INFO] GSE47881 开始分析
+2026-12-24 10:40:53 [ERROR] GSE47881 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:53 [INFO] ======================================================================
+2026-12-24 10:40:53 [INFO] GSE25941 开始分析
+2026-12-24 10:40:55 [ERROR] GSE25941 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:55 [INFO] ======================================================================
+2026-12-24 10:40:55 [INFO] GSE69832 开始分析
+2026-12-24 10:40:57 [ERROR] GSE69832 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:57 [INFO] ======================================================================
+2026-12-24 10:40:57 [INFO] GSE141255 开始分析
+2026-12-24 10:40:57 [ERROR] GSE141255 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:57 [INFO] ======================================================================
+2026-12-24 10:40:57 [INFO] GSE182338 开始分析
+2026-12-24 10:40:57 [ERROR] GSE182338 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:57 [INFO] ======================================================================
+2026-12-24 10:40:57 [INFO] GSE136344 开始分析
+2026-12-24 10:40:58 [ERROR] GSE136344 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:40:58 [INFO] ======================================================================
+2026-12-24 10:40:58 [INFO] GSE38718 开始分析
+2026-12-24 10:41:00 [ERROR] GSE38718 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:41:00 [INFO] ======================================================================
+2026-12-24 10:41:00 [INFO] GSE1428 开始分析
+2026-12-24 10:41:01 [ERROR] GSE1428 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:41:01 [INFO] ======================================================================
+2026-12-24 10:41:01 [INFO] GSE674 开始分析
+2026-12-24 10:41:02 [ERROR] GSE674 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:41:02 [INFO] ======================================================================
+2026-12-24 10:41:02 [INFO] GSE28422 开始分析
+2026-12-24 10:41:09 [ERROR] GSE28422 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 626, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 492, in process_dataset
+    metas = pd.DataFrame([parse_sample_meta(gsm) for gsm in gse.gsms.values()])
+                          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 180, in parse_sample_meta
+    'gsm': gsm.gsm,
+           ^^^^^^^
+AttributeError: 'GSM' object has no attribute 'gsm'
+2026-12-24 10:41:09 [INFO] ======================================================================
+2026-12-24 10:41:09 [INFO] 汇总: {'failed': 21}
+2026-12-24 10:41:09 [INFO] 结果目录: /mnt/d/PhosphatePredict/aging_analysis/geo/data

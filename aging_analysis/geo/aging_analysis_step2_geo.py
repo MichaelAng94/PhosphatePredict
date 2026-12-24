@@ -177,7 +177,7 @@ def parse_sample_meta(gsm):
             age = parse_age_value(m.group(1))
 
     return {
-        'gsm': gsm.gsm,
+        'gsm': gsm.name,
         'title': title,
         'age': age,
         'age_label': age_label,

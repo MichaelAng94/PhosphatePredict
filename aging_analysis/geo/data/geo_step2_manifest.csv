@@ -1,0 +1,2 @@
+gse_id,status,reason,mode,n_gsm,n_aged,n_categorical,binary_age,n_groups,n_genes,n_sig,gene_mapped
+GSE5086,completed,,soft,81,81,0,,1,22880,239,True
