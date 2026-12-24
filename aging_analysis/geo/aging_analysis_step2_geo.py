@@ -70,16 +70,33 @@ YOUNG_LABEL = re.compile(r'(?i)young|juvenile|child')
 OLD_LABEL = re.compile(r'(?i)old|elder|senior|aged')
 GENE_SYMBOL_COLUMNS = [   # 各平台注释表中基因符号列的候选名（按优先级）
     'Gene Symbol', 'Gene symbol', 'gene_symbol', 'Gene Symbol (from ensEMBL)',
-    'SYMBOL', 'Symbol', 'symbol', 'GENESYMBOL', 'Gene assignment',
+    'SYMBOL', 'Symbol', 'symbol', 'GENESYMBOL', 'GENE SYMBOL', 'Gene assignment',
+    'gene_assignment',
 ]
 # 列值内多基因分隔符：Affymetrix ' /// '，Illumina '|'，部分平台 ';'
 MULTI_GENE_SPLIT = re.compile(r'\s*(?:///|\||;)\s*')
+
+
+def _gene_assignment_symbol(raw):
+    """Agilent `gene_assignment` 值取符号：首个 assignment 的第二段。
+
+    值形如 `accession // SYMBOL // 描述 // cytoband // EntrezID /// 下一 assignment`，
+    缺失为 `---`。
+    """
+    first = re.split(r'\s*///\s*', str(raw))[0]
+    parts = [p.strip() for p in re.split(r'\s*//\s*', first)]
+    if (len(parts) >= 2 and parts[0] not in ('', '---')
+            and parts[1] and parts[1] != '---'):
+        return parts[1]
+    return ''
 
 # ─────────────────────────────────────────────────────────
 # RNA-seq 数据集：补充文件 → 表达矩阵 → GSM 关联配置
 #   join='title':            补充列名（去后缀）== GSM title
 #   join='strain_compartment': 用 (株系代号, MEP/LEP) 复合键关联
-#   ensg_to_symbol:          行 ID 是 ENSG，需要外部符号映射（缓存文件）
+#   join='auto':             title 全文 → title 唯一 token → 附件文件名 → GSM 编号，依次匹配
+#   ensg_to_symbol:         行 ID 是 ENSG，需要外部符号映射（缓存文件）
+#   reporter_to_symbol:     行 ID 是探针号时用 mygene reporter 补映射
 # ─────────────────────────────────────────────────────────
 
 SUPPL_DATASETS = {
@@ -102,9 +119,28 @@ SUPPL_DATASETS = {
         'ensg_to_symbol': True,
         'join': 'strain_compartment',
     },
+    'GSE61260': {
+        'file': 'GSE61260_suppl/GSE61260_datLiverNormalizedExpr.csv.gz',
+        'id_col': None,
+        'join': 'auto',
+        'reporter_to_symbol': True,
+    },
+    'GSE141255': {
+        'file': 'GSE141255_suppl/GSE141255_normalized_data.txt.gz',
+        'id_col': None,
+        'sep': '\t',
+        'join': 'auto',
+        'reporter_to_symbol': True,
+    },
 }
 
 ENSG_SYMBOL_CACHE = DATA_DIR / 'ensg_to_symbol_map.csv'
+REPORTER_SYMBOL_CACHE = DATA_DIR / 'reporter_to_symbol_map.csv'
+
+
+def _looks_like_symbol(s):
+    s = str(s).strip()
+    return not re.match(r'ENSG?\d', s) and bool(re.fullmatch(r'[A-Z][A-Za-z0-9@.#\-]{0,18}', s))
 
 
 # ─────────────────────────────────────────────────────────
@@ -249,7 +285,12 @@ def build_probe_symbol_map(gse, gpl_id=None):
             sym = str(sym).strip()
             if not sym or sym in ('--', '---', 'NONE', 'null'):
                 continue
-            sym = MULTI_GENE_SPLIT.split(sym)[0].strip()
+            if re.search(r'gene.?assignment', str(sym_col), re.IGNORECASE):
+                sym = _gene_assignment_symbol(sym)
+                if not sym:
+                    continue
+            else:
+                sym = MULTI_GENE_SPLIT.split(sym)[0].strip()
             if sym and not sym.upper().startswith(('AFFX', 'CONTOL')):
                 mapping[probe] = sym
                 n += 1
@@ -312,26 +353,26 @@ def expr_from_soft(gse, meta_df):
     return gene_dfs, probe_dfs, all(mapped_flags), notes
 
 
-def fetch_ensg_symbols(ensg_ids):
-    """ENSG→gene_symbol。优先读本地缓存；缺失部分尝试 mygene 在线补齐并写回缓存。
+def fetch_mygene_symbols(ids, scopes, cache_file, label):
+    """任意键空间→gene_symbol。优先读本地缓存；缺失部分 mygene 在线补齐并写回缓存。
 
-    在线失败不致命：返回已有部分，未映射的 ENSG 原样保留为行名。
+    在线失败不致命：返回已有部分，未映射的 ID 原样保留为行名。
     """
     cached = {}
-    if ENSG_SYMBOL_CACHE.exists():
+    if cache_file.exists():
         try:
-            cdf = pd.read_csv(ENSG_SYMBOL_CACHE, dtype=str)
-            cached = dict(zip(cdf['ensg'], cdf['symbol']))
+            cdf = pd.read_csv(cache_file, dtype=str)
+            cached = dict(zip(cdf.iloc[:, 0], cdf.iloc[:, 1]))
         except (OSError, KeyError, ValueError) as exc:
-            logging.warning('  ENSG 缓存不可用: %s', exc)
-    missing = [str(e) for e in ensg_ids if str(e) not in cached]
+            logging.warning('  %s 缓存不可用: %s', label, exc)
+    missing = [str(e) for e in ids if str(e) not in cached]
     if not missing:
         return cached
     try:
         import mygene
-        logging.info('  mygene 补齐 %d 个 ENSG→symbol ...', len(missing))
+        logging.info('  mygene 补齐 %d 个 %s→symbol ...', len(missing), label)
         mg = mygene.MyGeneInfo()
-        hits = mg.querymany(missing, scopes='ensembl.gene', fields='symbol',
+        hits = mg.querymany(missing, scopes=scopes, fields='symbol',
                             species='human', as_dataframe=False)
         added = 0
         for hit in hits:
@@ -341,11 +382,19 @@ def fetch_ensg_symbols(ensg_ids):
                 added += 1
         logging.info('  在线补齐 %d 个', added)
         if added:
-            pd.DataFrame({'ensg': list(cached), 'symbol': list(cached.values())}).to_csv(
-                ENSG_SYMBOL_CACHE, index=False)
+            pd.DataFrame({label: list(cached), 'symbol': list(cached.values())}).to_csv(
+                cache_file, index=False)
     except Exception as exc:
-        logging.warning('  ENSG 在线映射失败（%s），相关行保留 ENSG ID', exc)
+        logging.warning('  %s 在线映射失败（%s），相关行保留原 ID', label, exc)
     return cached
+
+
+def fetch_ensg_symbols(ensg_ids):
+    return fetch_mygene_symbols(ensg_ids, 'ensembl.gene', ENSG_SYMBOL_CACHE, 'ENSG')
+
+
+def fetch_reporter_symbols(probe_ids):
+    return fetch_mygene_symbols(probe_ids, 'reporter', REPORTER_SYMBOL_CACHE, 'reporter')
 
 
 def expr_from_suppl(gse_id, cfg, gse, meta_df):
@@ -353,7 +402,8 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
     path = DATA_DIR / cfg['file']
     if not path.exists():
         raise FileNotFoundError(f'缺少补充文件: {path}')
-    df = pd.read_csv(path, index_col=cfg['id_col'] if cfg['id_col'] else 0)
+    df = pd.read_csv(path, index_col=cfg['id_col'] if cfg['id_col'] else 0,
+                     sep=cfg.get('sep', ','))
     ids = df.index.astype(str)
 
     # 基因符号必须在数值化之前提取（符号列是文本）
@@ -369,6 +419,15 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
             symbol_map = dict(zip(ids, df[col]))
         else:
             logging.warning('  未找到 %r 匹配符号列', cfg['symbol_col_search'])
+    if not symbol_map and not cfg.get('symbol_col_exact') and not cfg.get('symbol_col_search'):
+        for col in df.columns:
+            if re.search(r'symbol', str(col), re.IGNORECASE):
+                vals = df[col].dropna().astype(str).str.strip()
+                vals = vals[~vals.isin(('', 'nan', 'None', '---'))]
+                if len(vals) and vals.map(_looks_like_symbol).mean() >= 0.5:
+                    symbol_map = dict(zip(ids, df[col]))
+                    logging.info('  用注释列 [%s] 映射 %d 行', col, len(symbol_map))
+                    break
     if cfg.get('ensg_to_symbol'):
         symbol_map = {i: s for i, s in symbol_map.items() if isinstance(s, str) and s}
         online = fetch_ensg_symbols(set(ids) - set(symbol_map))
@@ -416,6 +475,37 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
             ids = by_key.get(k, []) if k else []
             if ids:
                 matched[c] = ids[0]
+    elif cfg['join'] == 'auto':
+        title_map, token_map, stem_map = {}, {}, {}
+        for title, gsm_id in zip(meta_df['title'].astype(str), meta_df.index):
+            title_map.setdefault(title, gsm_id)
+            for tok in set(re.findall(r'[A-Za-z0-9._-]{4,}', title)):
+                token_map.setdefault(tok, set()).add(gsm_id)
+        for name, gsm in getattr(gse, 'gsms', {}).items() if gse else []:
+            for f in _metadata_list(gsm, 'supplementary_file_1'):
+                stem = re.sub(r'\.(?:CEL|Grn\.idat|Red\.idat)\.gz$',
+                              '', str(f).rsplit('/', 1)[-1], flags=re.IGNORECASE)
+                stem = re.sub(r'^GSM\d+_', '', stem)
+                if stem:
+                    stem_map[stem] = name
+        token_unique = {t: next(iter(gs)) for t, gs in token_map.items() if len(gs) == 1}
+        matched = {}
+        modes = {'title': 0, 'token': 0, 'stem': 0, 'gsm': 0}
+        for c in df.columns:
+            cs = str(c)
+            if cs in title_map:
+                matched[c] = title_map[cs]
+                modes['title'] += 1
+            elif cs in token_unique:
+                matched[c] = token_unique[cs]
+                modes['token'] += 1
+            elif cs in stem_map:
+                matched[c] = stem_map[cs]
+                modes['stem'] += 1
+            elif cs in meta_df.index:
+                matched[c] = cs
+                modes['gsm'] += 1
+        logging.info('  auto 关联命中: %s / %d 列', modes, len(df.columns))
     else:
         raise ValueError(f'未知 join 模式: {cfg["join"]}')
 
@@ -445,13 +535,25 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
     if symbol_map:
         genes = [str(symbol_map[i]) if i in symbol_map and pd.notna(symbol_map[i])
                  and str(symbol_map[i]).strip() else str(i) for i in ids]
+        mapped = True
     else:
-        genes = list(ids)
+        frac_symbol = (sum(_looks_like_symbol(i) for i in ids) / len(ids)) if len(ids) else 0.0
+        if frac_symbol >= 0.5:
+            genes = list(ids)
+            mapped = True
+        elif cfg.get('reporter_to_symbol'):
+            reporter_map = fetch_reporter_symbols(set(ids))
+            genes = [str(reporter_map.get(i, i)) for i in ids]
+            n_hit = sum(1 for i in ids if i in reporter_map)
+            logging.info('  reporter 映射 %d / %d 行', n_hit, len(ids))
+            mapped = n_hit * 2 >= len(ids)
+        else:
+            genes = list(ids)
+            mapped = False
     mat.index = genes
     gene_df = mat.groupby(level=0).mean()
-    mapped = bool(symbol_map)
     if not mapped:
-        logging.warning('  无基因符号映射，输出行 ID 保持 ENSG')
+        logging.warning('  无基因符号映射，输出行 ID 保持原样')
     return {'': gene_df}, mapped, [f'suppl: {cfg["file"]}']
 
 
