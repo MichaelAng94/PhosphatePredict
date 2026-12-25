@@ -94,9 +94,11 @@ def _gene_assignment_symbol(raw):
 # RNA-seq 数据集：补充文件 → 表达矩阵 → GSM 关联配置
 #   join='title':            补充列名（去后缀）== GSM title
 #   join='strain_compartment': 用 (株系代号, MEP/LEP) 复合键关联
-#   join='auto':             title 全文 → title 唯一 token → 附件文件名 → GSM 编号，依次匹配
+#   join='auto':             title 全文 → title 唯一 token → 附件文件名 → GSM 编号，依次匹配；
+#                           join_order 可再按序列号（如 Sample(\d+)）对应 gse.gsms 顺序
 #   ensg_to_symbol:         行 ID 是 ENSG，需要外部符号映射（缓存文件）
 #   reporter_to_symbol:     行 ID 是探针号时用 mygene reporter 补映射
+#   pre_normalized:         矩阵已是归一化 log 尺度，跳过 CPM+log2 与低表达过滤
 # ─────────────────────────────────────────────────────────
 
 SUPPL_DATASETS = {
@@ -123,6 +125,8 @@ SUPPL_DATASETS = {
         'file': 'GSE61260_suppl/GSE61260_datLiverNormalizedExpr.csv.gz',
         'id_col': None,
         'join': 'auto',
+        'join_order': r'Sample(\d+)',
+        'pre_normalized': True,
         'reporter_to_symbol': True,
     },
     'GSE141255': {
@@ -130,6 +134,7 @@ SUPPL_DATASETS = {
         'id_col': None,
         'sep': '\t',
         'join': 'auto',
+        'pre_normalized': True,
         'reporter_to_symbol': True,
     },
 }
@@ -490,7 +495,7 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
                     stem_map[stem] = name
         token_unique = {t: next(iter(gs)) for t, gs in token_map.items() if len(gs) == 1}
         matched = {}
-        modes = {'title': 0, 'token': 0, 'stem': 0, 'gsm': 0}
+        modes = {'title': 0, 'token': 0, 'stem': 0, 'gsm': 0, 'order': 0}
         for c in df.columns:
             cs = str(c)
             if cs in title_map:
@@ -505,6 +510,22 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
             elif cs in meta_df.index:
                 matched[c] = cs
                 modes['gsm'] += 1
+        n_col = sum(modes.values())
+        if cfg.get('join_order') and n_col < len(df.columns):
+            serial = re.compile(cfg['join_order'])
+            gsm_order = list(getattr(gse, 'gsms', {}).keys()) if gse else list(meta_df.index)
+            used = set(matched.values())
+            for c in df.columns:
+                if c in matched:
+                    continue
+                mm = serial.fullmatch(str(c))
+                if mm and 1 <= int(mm.group(1)) <= len(gsm_order):
+                    target = gsm_order[int(mm.group(1)) - 1]
+                    if target in used:
+                        continue
+                    matched[c] = target
+                    used.add(target)
+                    modes['order'] += 1
         logging.info('  auto 关联命中: %s / %d 列', modes, len(df.columns))
     else:
         raise ValueError(f'未知 join 模式: {cfg["join"]}')
@@ -520,16 +541,20 @@ def expr_from_suppl(gse_id, cfg, gse, meta_df):
         raise ValueError('关联后无剩余样本')
 
     # CPM 标准化前过滤低表达基因，再 log2
-    totals = mat.sum(axis=0).replace(0, np.nan)
-    cpm = mat / totals * 1e6
-    min_detect = max(1, int(np.ceil(mat.shape[1] / 2)))
-    keep = (cpm >= 1).sum(axis=1) >= min_detect
-    if not keep.any():
-        keep = pd.Series(True, index=mat.index)
-    logging.info('  样本 %d，文库大小中位 %.3g；过滤后保留 %d / %d 行（CPM>=1 于至少 %d 样本）',
-                 mat.shape[1], float(np.nanmedian(totals)), int(keep.sum()),
-                 len(mat), min_detect)
-    mat = np.log2(cpm[keep] + 1)
+    if cfg.get('pre_normalized'):
+        logging.info('  样本 %d，矩阵已归一化（log 尺度），保留 %d 行原值',
+                     mat.shape[1], len(mat))
+    else:
+        totals = mat.sum(axis=0).replace(0, np.nan)
+        cpm = mat / totals * 1e6
+        min_detect = max(1, int(np.ceil(mat.shape[1] / 2)))
+        keep = (cpm >= 1).sum(axis=1) >= min_detect
+        if not keep.any():
+            keep = pd.Series(True, index=mat.index)
+        logging.info('  样本 %d，文库大小中位 %.3g；过滤后保留 %d / %d 行（CPM>=1 于至少 %d 样本）',
+                     mat.shape[1], float(np.nanmedian(totals)), int(keep.sum()),
+                     len(mat), min_detect)
+        mat = np.log2(cpm[keep] + 1)
 
     ids = mat.index.astype(str)
     if symbol_map:
