@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""
+aging_analysis_step3_comprehensive.py - 衰老相关激酶-底物综合评分（Step 3）
+
+消费 step2 的 GEO 衰老数据集基因~年龄相关性结果，为预测的激酶-底物对
+打分，输出高信心「衰老相关激酶-底物对」。
+
+输入:
+  prediction/kinase_substrate_predictions.csv       模型预测（kinase, site, probability）
+  origin_data/mapping_epsd_to_gene.csv             EPSD → 基因符号
+  aging_analysis/geo/data/{GSE}_age_correlation.csv step2 结果
+  aging_analysis/geo/geo_priority_ids.txt            数据集白名单
+
+输出（均在 aging_analysis/step3_results/）:
+  kinase_substrate_aging_scores.csv   对级全量评分（含各组 r_prod/sig 明细列）
+  high_confidence_aging_pairs.csv      高信心对
+  anchor_calibration.csv               p53 锚点对排位校准
+  aging_core_pairs.csv                 衰老核心基因集交集对
+  step3_report.md                      计数与指标摘要
+  logs/step3_*.log                     运行日志
+
+用法（WSL 项目根目录）:
+  python aging_analysis/aging_analysis_step3_comprehensive.py
+
+评分: total = W_MAG × tanh(Σ|r_prod|) + W_SUP × n_supported + W_CON × consistency
+  r_prod     = r_kinase × r_substrate（组内，双 FDR 显著才计入）
+  n_supported= r_prod 非空的组数；consistency = 同向组占比
+"""
+
+import logging
+import re
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PRED_FILE = PROJECT_ROOT / 'prediction/kinase_substrate_predictions.csv'
+MAPPING_FILE = PROJECT_ROOT / 'origin_data/mapping_epsd_to_gene.csv'
+GEO_DATA_DIR = PROJECT_ROOT / 'aging_analysis/geo/data'
+IDS_FILE = PROJECT_ROOT / 'aging_analysis/geo/geo_priority_ids.txt'
+RESULT_DIR = PROJECT_ROOT / 'aging_analysis/step3_results'
+LOG_DIR = RESULT_DIR / 'logs'
+
+MIN_PROB = 0.5
+W_MAG, W_SUP, W_CON = 1.0, 0.5, 1.0
+HIGH_CONF_MIN_GROUPS = 3
+HIGH_CONF_MIN_CONSISTENCY = 0.7
+
+# GSE61260 列序假设未定论（step2 计划 §2），v1 评分排除
+EXCLUDED_DATASETS = {'GSE61260'}
+
+# p53 调节激酶 → 肝脏衰老 p53 靶底物（step2 结果解读）：已知激酶-底物锚点
+ANCHOR_KINASES = ['ATM', 'ATR', 'CHEK1', 'CHEK2']
+ANCHOR_SUBSTRATES = ['DDB2', 'EDA2R', 'AEN', 'PERP', 'CDKN1A', 'CDKN2B', 'BAX']
+# ≥6 数据集方向全一致基因（step2 结果解读）
+AGING_CORE_GENES = {
+    'TGFBR3', 'MGST1', 'CD163', 'ZNF32', 'SLC16A6', 'MTX2', 'CENPV', 'CDKN1A',
+    'WDR12', 'VSIG4', 'USMG5', 'STRADB', 'SCN4B', 'PTGES2', 'MS4A4A', 'LPP',
+    'LEPR', 'HOXB2', 'HIST1H3E', 'FAM171A1', 'F13A1', 'CP', 'CISD1',
+}
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S',
+)
+
+
+def load_step2_results():
+    """白名单内逐数据集读 {GSE}_age_correlation.csv，返回 [(dataset, tissue, gene->(r, sig))]。"""
+    with IDS_FILE.open(encoding='utf-8-sig') as f:
+        ids = [line.split('#', 1)[0].strip().upper() for line in f]
+    ids = [g for g in ids if re.fullmatch(r'GSE\d+', g) and g not in EXCLUDED_DATASETS]
+    groups = []
+    for gse_id in ids:
+        path = GEO_DATA_DIR / f'{gse_id}_age_correlation.csv'
+        if not path.exists():
+            logging.warning("step2 结果缺失: %s", path.name)
+            continue
+        df = pd.read_csv(path)
+        tissue_col = df['tissue'].astype(str) if 'tissue' in df.columns \
+            else pd.Series('whole_series', index=df.index)
+        for tissue in tissue_col.dropna().unique():
+            sub = df[tissue_col == tissue]
+            sub = sub.drop_duplicates(subset=['gene'])
+            lookup = dict(zip(sub['gene'], zip(sub['spearman_r'],
+                                               sub['significant'].astype(bool))))
+            groups.append((gse_id, tissue, lookup))
+    n_ds = len({g[0] for g in groups})
+    logging.info("step2 组: %d（数据集 %d 个，白名单 %d，排除 %s）",
+                 len(groups), n_ds, len(ids), ','.join(sorted(EXCLUDED_DATASETS)))
+    return groups
+
+
+def score_pairs(pred_df, epsd_to_gene, groups):
+    pred_df = pred_df.copy()
+    pred_df['substrate_gene'] = pred_df['epsd_id'].map(epsd_to_gene)
+    pred_df = pred_df.dropna(subset=['substrate_gene'])
+    pred_df = pred_df.drop_duplicates(subset=['kinase', 'site'])
+    logging.info("可评分对: %d", len(pred_df))
+
+    group_keys = [f'{ds}|{tissue}' for ds, tissue, _ in groups]
+    lookups = [g[2] for g in groups]
+    out_rows = []
+    for row in pred_df.itertuples(index=False):
+        kin, sub = row.kinase, row.substrate_gene
+        n_sup, n_con, n_same = 0, 0, 0
+        sum_abs, sum_r = 0.0, 0.0
+        rec = {
+            'kinase': kin,
+            'site': row.site,
+            'substrate_gene': sub,
+            'probability': row.probability,
+        }
+        for key, lookup in zip(group_keys, lookups):
+            kr = lookup.get(kin)
+            sr = lookup.get(sub)
+            r_prod, sig = np.nan, False
+            if (kr is not None and sr is not None and kr[1] and sr[1]
+                    and pd.notna(kr[0]) and pd.notna(sr[0])):
+                r_prod = kr[0] * sr[0]
+                sig = True
+                n_sup += 1
+                sum_abs += abs(r_prod)
+                sum_r += r_prod
+                if r_prod > 0:
+                    n_same += 1
+                else:
+                    n_con += 1
+            rec[f'r_prod::{key}'] = r_prod
+            rec[f'sig::{key}'] = sig
+        rec['n_supported'] = n_sup
+        rec['n_conflict'] = n_con
+        rec['consistency'] = (n_same / n_sup) if n_sup else 0.0
+        rec['mean_r_prod'] = (sum_r / n_sup) if n_sup else 0.0
+        rec['total_score'] = (
+            W_MAG * np.tanh(sum_abs) + W_SUP * n_sup + W_CON * rec['consistency'])
+        out_rows.append(rec)
+    score_df = pd.DataFrame(out_rows)
+    score_df['in_aging_core'] = score_df['substrate_gene'].isin(AGING_CORE_GENES)
+    score_df['is_anchor'] = (score_df['kinase'].isin(ANCHOR_KINASES)
+                             & score_df['substrate_gene'].isin(ANCHOR_SUBSTRATES))
+    logging.info("评分完成: %d 对，supported(≥1 组): %d",
+                 len(score_df), int((score_df['n_supported'] > 0).sum()))
+    return score_df
+
+
+def write_outputs(score_df):
+    RESULT_DIR.mkdir(parents=True, exist_ok=True)
+    score_df.sort_values('total_score', ascending=False).to_csv(
+        RESULT_DIR / 'kinase_substrate_aging_scores.csv', index=False)
+
+    high_conf = score_df[(score_df['n_supported'] >= HIGH_CONF_MIN_GROUPS)
+                         & (score_df['consistency'] >= HIGH_CONF_MIN_CONSISTENCY)]
+    high_conf.sort_values('total_score', ascending=False).to_csv(
+        RESULT_DIR / 'high_confidence_aging_pairs.csv', index=False)
+
+    anchors = score_df[score_df['is_anchor']].sort_values('total_score', ascending=False)
+    anchors.to_csv(RESULT_DIR / 'anchor_calibration.csv', index=False)
+
+    core_pairs = score_df[score_df['in_aging_core']
+                          & (score_df['n_supported'] > 0)].sort_values(
+        'total_score', ascending=False)
+    core_pairs.to_csv(RESULT_DIR / 'aging_core_pairs.csv', index=False)
+
+    n_total = len(score_df)
+    n_sup1 = int((score_df['n_supported'] >= 1).sum())
+    n_hc = len(high_conf)
+    n_anchor = int(score_df['is_anchor'].sum())
+    n_anchor_sup = int((anchors['n_supported'] >= 1).sum())
+    anchor_best = int(anchors['total_score'].rank(ascending=False, method='min').min()) \
+        if n_anchor else 0
+    n_groups = score_df.filter(regex=r'^r_prod::').shape[1]
+    ds_names = sorted({c.split('::', 1)[1].split('|', 1)[0]
+                       for c in score_df.columns if c.startswith('r_prod::')})
+
+    lines = [
+        "# Step3 衰老相关激酶-底物评分报告",
+        "",
+        f"- 评分对数: {n_total}",
+        f"- supported（≥1 组双显著）: {n_sup1}",
+        f"- 高信心对（n_supported≥{HIGH_CONF_MIN_GROUPS} 且 consistency≥{HIGH_CONF_MIN_CONSISTENCY}）: {n_hc}",
+        f"- 组数: {n_groups}（数据集 {len(ds_names)} 个: {', '.join(ds_names)}）",
+        f"- p53 锚点对: {n_anchor}，其中 supported≥1: {n_anchor_sup}，最佳总分排位: {anchor_best}/{n_total}",
+        f"- 衰老核心基因集交集对（supported≥1）: {len(core_pairs)}",
+        f"- 评分权重: W_MAG={W_MAG}, W_SUP={W_SUP}, W_CON={W_CON}",
+        "",
+        "评分公式: total = W_MAG × tanh(Σ|r_prod|) + W_SUP × n_supported + W_CON × consistency",
+        "",
+        "## Top 20 对",
+        "",
+    ]
+    top = score_df.sort_values('total_score', ascending=False).head(20)
+    lines.append(top[['kinase', 'site', 'substrate_gene', 'probability',
+                      'n_supported', 'n_conflict', 'consistency',
+                      'total_score']].to_string(index=False))
+    (RESULT_DIR / 'step3_report.md').write_text('\n'.join(lines), encoding='utf-8')
+    logging.info("评分对 %d，高信心 %d，锚点 %d（supported %d）",
+                 n_total, n_hc, n_anchor, n_anchor_sup)
+
+
+def main():
+    RESULT_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIR / f'step3_{datetime.now():%Y%m%d_%H%M%S}.log'
+    file_handler = logging.FileHandler(log_path, encoding='utf-8')
+    file_handler.setFormatter(logging.Formatter(
+        '%(asctime)s [%(levelname)s] %(message)s', datefmt='%Y-%m-%d %H:%M:%S'))
+    logging.getLogger().addHandler(file_handler)
+    logging.info("项目根目录: %s", PROJECT_ROOT)
+    logging.info("日志文件: %s", log_path)
+
+    pred_df = pd.read_csv(PRED_FILE)
+    pred_df = pred_df[pred_df['probability'] >= MIN_PROB].copy()
+    pred_df['epsd_id'] = pred_df['site'].astype(str).str.replace(
+        r'_[STY]\d+$', '', regex=True)
+    logging.info("预测对: %d（probability >= %.2f）", len(pred_df), MIN_PROB)
+
+    mapping = pd.read_csv(MAPPING_FILE, dtype=str)
+    epsd_to_gene = dict(zip(mapping['epsd_id'].str.strip(),
+                            mapping['gene_symbol'].str.strip()))
+    logging.info("EPSD → 基因映射: %d 条", len(epsd_to_gene))
+
+    groups = load_step2_results()
+    score_df = score_pairs(pred_df, epsd_to_gene, groups)
+    write_outputs(score_df)
+    logging.info("Step3 完成")
+
+
+if __name__ == '__main__':
+    main()
