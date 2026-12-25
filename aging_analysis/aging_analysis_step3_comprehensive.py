@@ -140,6 +140,7 @@ def score_pairs(pred_df, epsd_to_gene, groups):
         out_rows.append(rec)
     score_df = pd.DataFrame(out_rows)
     score_df['in_aging_core'] = score_df['substrate_gene'].isin(AGING_CORE_GENES)
+    score_df['is_self'] = score_df['kinase'] == score_df['substrate_gene']
     score_df['is_anchor'] = (score_df['kinase'].isin(ANCHOR_KINASES)
                              & score_df['substrate_gene'].isin(ANCHOR_SUBSTRATES))
     logging.info("评分完成: %d 对，supported(≥1 组): %d",
@@ -173,6 +174,8 @@ def write_outputs(score_df):
     anchor_best = int(anchors['total_score'].rank(ascending=False, method='min').min()) \
         if n_anchor else 0
     n_groups = score_df.filter(regex=r'^r_prod::').shape[1]
+    n_self = int(score_df['is_self'].sum())
+    n_self_sup = int((score_df['is_self'] & (score_df['n_supported'] >= 1)).sum())
     ds_names = sorted({c.split('::', 1)[1].split('|', 1)[0]
                        for c in score_df.columns if c.startswith('r_prod::')})
 
@@ -181,6 +184,7 @@ def write_outputs(score_df):
         "",
         f"- 评分对数: {n_total}",
         f"- supported（≥1 组双显著）: {n_sup1}",
+        f"- 自磷酸化对（kinase==substrate）: {n_self}，其中 supported≥1: {n_self_sup}；r_prod=r² 恒同向，Top 榜与高信心榜需排除后解读",
         f"- 高信心对（n_supported≥{HIGH_CONF_MIN_GROUPS} 且 consistency≥{HIGH_CONF_MIN_CONSISTENCY}）: {n_hc}",
         f"- 组数: {n_groups}（数据集 {len(ds_names)} 个: {', '.join(ds_names)}）",
         f"- p53 锚点对: {n_anchor}，其中 supported≥1: {n_anchor_sup}，最佳总分排位: {anchor_best}/{n_total}",
@@ -203,6 +207,7 @@ def write_outputs(score_df):
 
 def main():
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
     log_path = LOG_DIR / f'step3_{datetime.now():%Y%m%d_%H%M%S}.log'
     file_handler = logging.FileHandler(log_path, encoding='utf-8')
     file_handler.setFormatter(logging.Formatter(
