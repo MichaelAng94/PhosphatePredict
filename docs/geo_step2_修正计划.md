@@ -6,38 +6,40 @@
 
 ## 1. 当前状态
 
-- 命令：`python aging_analysis/geo/aging_analysis_step2_geo.py`（默认读 `geo_priority_ids.txt`，21 个 ID；亦可 `--gse` / `--ids-file` / `--list`）。
-- 结果：**19 completed / 2 failed**。日志 `aging_analysis/geo/logs/geo_step2_20261224_152311.log`，清单 `data/geo_step2_manifest.csv`。
-- GSE5086 与上一轮单跑基线一致（81 样本、22880 基因、239 显著），说明多平台改造未影响单平台路径。
+- 命令：`python aging_analysis/geo/aging_analysis_step2_geo.py`（默认读 `geo_priority_ids.txt`，现 19 个 ID；亦可 `--gse` / `--ids-file` / `--list`）。
+- 结果：**20 completed / 1 failed**。全清单日志 `logs/geo_step2_20261224_152311.log`，清单 `data/geo_step2_manifest.csv`。
+- 12-24 17:48 补跑 5 个 Affymetrix/Illumina 数据集（日志 `logs/geo_step2_20261224_174807.log`），探针级数据集由 7 个降为 2 个，下表为补跑后的值。
+- 12-24 17:49 下载 GSE61260 / GSE141255 补充矩阵（14.6 MB + 2.5 MB，日志 `logs/geo_suppl_download_20261224_174924.log`）并重跑：GSE141255 通过（22 样本、13345 基因），GSE61260 因列名无语义仍失败，见 §2。
+- GSE5086 与单跑基线一致（81 样本、22880 基因、239 显著），多平台改造未影响单平台路径。
 
 | 数据集 | 状态 | 通道 | 样本(有效) | 分组 | 基因/探针 | FDR<0.05 | 层级 |
 |---|---|---|---|---|---|---|---|
 | GSE5086 | completed | soft | 81 | 1 | 22880 | 239 | 基因 |
 | GSE164471 | completed | suppl | 53 | 1 | 12450 | 16 | 基因 |
 | GSE58137 | completed | soft | 359 | 2 | 30075 | 95 | 基因（GPL6947 253 + GPL10558 106） |
-| GSE18876 | completed | soft | 98 | 1 | 22011 | 51 | **探针**（GPL5175） |
-| GSE61260 | **failed** | soft | — | — | — | — | — |
+| GSE18876 | completed | soft | 98 | 1 | 17324 | 57 | 基因（GPL5175） |
+| GSE61260 | **failed** | suppl | — | — | — | — | 列名 `Sample1…134` 无语义，无法关联 GSM |
 | GSE193141 | completed | suppl | 159 | 1 | 14391 | 3383 | 基因 |
-| GSE65219 | completed | soft | 176 | 1 | 47322 | 12540 | **探针**（GPL15988） |
-| GSE71620 | completed | soft | 420 | 1 | 33297 | 10661 | **探针**（GPL11532） |
+| GSE65219 | completed | soft | 176 | 1 | 22452 | 7911 | 基因（GPL15988） |
+| GSE71620 | completed | soft | 420 | 1 | 20254 | 8186 | 基因（GPL11532） |
 | GSE96749 | completed | soft | 73 | 1 | 19807 | 2 | **探针**（GPL23191） |
 | GSE107037 | completed | soft | 33 | 1 | 22880 | 0 | 基因 |
 | GSE96750 | completed | soft | 57 | 1 | 19807 | 1 | **探针**（GPL23191） |
 | GSE47881 | completed | soft | 89→45 | 1 | 22880 | 2116 | 基因（仅训练前基线） |
 | GSE25941 | completed | soft | 36 | 1 | 22880 | 1588 | 基因（Young/Old 二值） |
-| GSE69832 | completed | soft | 43 | 1 | 15479 | 362 | **探针**（GPL6244） |
-| GSE141255 | **failed** | soft | — | — | — | — | — |
+| GSE69832 | completed | soft | 43 | 1 | 13456 | 197 | 基因（GPL6244） |
+| GSE141255 | completed | suppl | 22 | 1 | 13345 | 0 | 基因（结肠/十二指肠） |
 | GSE182338 | completed | suppl | 120→95 | 2 | 24122 | 0 | 基因（LEP/MEP，供体级聚合） |
-| GSE136344 | completed | soft | 30 | 1 | 15940 | 155 | **探针**（GPL5175） |
+| GSE136344 | completed | soft | 30 | 1 | 15288 | 165 | 基因（GPL5175） |
 | GSE38718 | completed | soft | 22 | 1 | 22880 | 1272 | 基因（young/old 二值） |
 | GSE1428 | completed | soft | 22 | 1 | 13237 | 20 | 基因（young/older 二值） |
 | GSE674 | completed | soft | 30 | 2 | 24435 | 1 | 基因（GPL96/GPL97 各 15） |
 | GSE28422 | completed | soft | 110→54 | 1 | 22880 | 2306 | 基因（训练前基线 + 二值） |
 
 - **2026-12-24 弃用决策**：GSE96749 / GSE96750（GPL23191 无基因注释、FDR 后仅 2/1 个显著），已从 `geo_priority_ids.txt` 移除（清单现为 19 个），既有结果文件保留未删。
-- GSE61260 / GSE141255 两个 failed 的补充矩阵接入代码已就绪（见 §4），待下载后重跑。
+- GSE61260 的补充矩阵列名为 `Sample1…Sample134`（无语义），series matrix 只有元数据（6.8 KB，无表达值），逐样本数据仅存在于 555 MB 的 `RAW.tar` 中，无法建立 列 → GSM 的可靠映射，见 §2。
 
-结果解读（基因级 12 个数据集，2026-12-24 全量跑）：
+结果解读（基因级 18 个数据集，2026-12-24）：
 
 - 跨数据集一致性是主要正面信号：582 个基因在 ≥3 个数据集 FDR<0.05，其中 457 个（79%）方向完全一致。TGFBR3、MGST1 在可显著的全部 6 个数据集一致上调；CDKN2B（p15）5 个数据集一致上调，属经典衰老标志基因，相当于对管线做了生物学层面的阳性对照。
 - 成对 Jaccard 最高为 GSE25941×GSE28422 = 0.243（脑×脑、同为二值年龄）；脑-脑对普遍高于跨组织对，组织信号清晰。
@@ -48,19 +50,16 @@
 
 ## 2. 待解决问题
 
-按处理顺序排列，前 4 项只影响部分数据集，第 5 项影响下游整合。
+原 5 项中 4 项已收口（GSE65219、4 个 Affy 平台、GSE96749/96750、GSE141255），只剩 2 项。
 
-1. ~~**GSE65219 只需补一个列名**~~ 【已改代码，待重跑】`GENE_SYMBOL_COLUMNS` 已补 `GENE SYMBOL`。
-2. ~~**Affymetrix Gene/Exon 芯片无 `Gene Symbol` 列**~~ 【已改代码，待重跑】新增 `_gene_assignment_symbol` 解析（首 assignment 的第二段），`build_probe_symbol_map` 已接入。
-3. ~~**GSE96749 / GSE96750 平台无基因注释**~~ 【已弃用】2026-12-24 决策，见 §1。
-4. ~~**GSE61260 / GSE141255 的 SOFT 不含样本表达表**~~ 【已改代码，待下载+重跑】两项已入 `SUPPL_DATASETS`（`GSE61260_datLiverNormalizedExpr.csv.gz` / `GSE141255_normalized_data.txt.gz`，后者为 TSV）；`auto` 关联模式 + 行 ID reporter 兜底已实现。两平台内嵌注释均无符号列（GPL11532 12 列、GPL10904 3 列），基因符号依赖矩阵自带注释列或 mygene reporter 映射，跑后确认。
-5. **`aging_comprehensive_analysis.py` 仍未适配**【未动，step2 收口后处理】：仍用旧预测列名、`load_geo_age_results` 默认读 `aging_analysis/geo/results` 而非 `data`、`build_platform_map` 未调用；且旧函数只保留 gene/correlation/p/fdr，会丢掉 `tissue`（现用其中区分平台/细胞类型），多分组结果会互相覆盖。接 comprehensive 前必须先改这里。
+1. **GSE61260 列无法关联 GSM**（唯一失败项）：补充矩阵列名为 `Sample1…Sample134` 无语义，GSM title 是 `subject S11a10882` 这类自由文本，`auto` 关联 0 命中；series matrix 仅元数据，逐样本数据只在 555 MB `RAW.tar` 里。两条路：① 下载 `RAW.tar`，用 GSM 文件名建立确定映射；② 采用「列序 = GSM 序」假设，加 `positional` 关联模式（约 5 行）并在 manifest 标注 `join_assumed`。当前两者均未做，GSE61260 暂缺，肝脏队列只剩 GSE107037（33 样本、0 显著）。
+2. **`aging_comprehensive_analysis.py` 仍未适配**【未动，step2 收口后处理】：仍用旧预测列名、`load_geo_age_results` 默认读 `aging_analysis/geo/results` 而非 `data`、`build_platform_map` 未调用；且旧函数只保留 gene/correlation/p/fdr，会丢掉 `tissue`（现用其中区分平台/细胞类型），多分组结果会互相覆盖。接 comprehensive 前必须先改这里。
 
 另需注意的数据口径（不影响运行，但影响解读）：
 
-- 7 个数据集当前是**探针级**结果（上表加粗行），文件名仍是 `_age_correlation.csv`，下游按基因符号匹配时这些数据集贡献为 0（`gene_mapped=False`）。
+- GSE96749、GSE96750 仍是**探针级**结果（GPL23191 无符号列，已弃用），文件名同 `_age_correlation.csv`，`gene_mapped=False`，下游按基因匹配时贡献为 0。
 - GSE182338 的 120 个 GSM 只关联上 95 个供体×细胞类型列（MEP 47 / LEP 48），25 个样本因列名批次格式未命中，FDR 后 0 显著。
-- GSE107037（33 样本）与 GSE182338 的 FDR<0.05 为 0，属样本量不足/信号弱，不是代码问题。
+- GSE107037（33 样本）与 GSE182338、GSE141255（22 样本）的 FDR<0.05 为 0，属样本量不足/信号弱，不是代码问题。
 
 ## 3. 数据与下载
 
@@ -68,7 +67,7 @@
 - 2026-12-23 按 `geo_priority_ids.txt` 批量下载 **21/21 成功**，约 6 分钟、778 MB，清单 `data/geo_download_manifest.csv`，日志 `logs/geo_download_20261223_115706.log`。
 - 下载只需用 `https://ftp.ncbi.nlm.nih.gov/geo/series/<前缀>/<GSE>/soft/<GSE>_family.soft.gz`，前缀为去掉末三位的编号（GSE5086 → `GSE5nnn`）。
 
-RNA-seq 三个系列的补充 counts 文件（`data/<GSE>_suppl/`，均已 gzip 校验，记录见 `data/geo_suppl_download.csv`）：
+RNA-seq 系列与补充分子矩阵（`data/<GSE>_suppl/`，均已 gzip 校验，记录见 `data/geo_suppl_download.csv`）：
 
 | 数据集 | 文件 | 大小 | 维度 |
 |---|---|---|---|
@@ -76,6 +75,8 @@ RNA-seq 三个系列的补充 counts 文件（`data/<GSE>_suppl/`，均已 gzip 
 | GSE164471 | `GESTALT_Muscle_ENST_TPM_annotated.csv.gz` | 40.0 MB | 53 样本 + 24 注释列（备用，未入分析） |
 | GSE193141 | `rna_counts_011622.csv.gz` | 7.0 MB | `Geneid,GeneSymbol` + 159 样本 |
 | GSE182338 | `LEP_MEP_raw_counts_matrix.csv.gz` | 4.0 MB | 120 样本（首列空表头） |
+| GSE61260 | `GSE61260_datLiverNormalizedExpr.csv.gz` | 14.6 MB | 134 列，列名 `Sample1…134` 无语义（无法关联 GSM） |
+| GSE141255 | `GSE141255_normalized_data.txt.gz` | 2.5 MB | 22 样本，TSV |
 
 - `GSE*_RAW.tar` 一律不下（GSE164471 为 14 GB 原始测序）。
 - 三个系列年龄字段 100% 完整；GSE182338 实为 48 名供体、120 样本（LEP 61 / MEP 59），已按 供体×细胞类型 聚合。
@@ -95,9 +96,9 @@ RNA-seq 三个系列的补充 counts 文件（`data/<GSE>_suppl/`，均已 gzip 
 | 12-24 | RNA-seq 未过滤低表达 | CPM≥1 于过半样本的基因保留后再 log2 |
 | 12-24 | GSE182338 同供体多细胞类型重复 | 供体×细胞类型聚合，每组 10 样本门槛 |
 | 12-24 | GSE674 年龄在 source_name、GSE1428 在 description 标签 | 已纳入兜底链，两组均解析成功 |
-| 12-24 | GPL15988 符号列名 `GENE SYMBOL` 不在候选列表 | `GENE_SYMBOL_COLUMNS` 补该列名，GSE65219 待重跑转基因级 |
-| 12-24 | 4 个 Agilent 平台（GPL5175/11532/6244）无符号列、只有 `gene_assignment` | 新增 `_gene_assignment_symbol`（取首 assignment 第二段，`///` 分隔、`---` 缺失），`build_probe_symbol_map` 接入 |
-| 12-24 | GSE61260/GSE141255 SOFT 无样本表达表（`KeyError: 'ID_REF'`） | 两项入 `SUPPL_DATASETS`（auto 关联：title 全文→唯一 token→附件名→GSM 编号；`sep` 支持 TSV；矩阵注释列自动识别；行 ID reporter→symbol 走 mygene，缓存 `data/reporter_to_symbol_map.csv`） |
+| 12-24 | GPL15988 符号列名 `GENE SYMBOL` 不在候选列表 | `GENE_SYMBOL_COLUMNS` 补该列名；已重跑，47322 探针 → 22452 基因（覆盖 70.0%），FDR 7911 |
+| 12-24 | 4 个 Agilent/Affymetrix 平台（GPL5175/11532/6244）无符号列、只有 `gene_assignment` | 新增 `_gene_assignment_symbol`（取首 assignment 第二段），已重跑：GSE18876 17324、GSE71620 20254、GSE69832 13456、GSE136344 15288 基因 |
+| 12-24 | GSE61260/GSE141255 SOFT 无样本表达表（`KeyError: 'ID_REF'`） | 两项入 `SUPPL_DATASETS`（auto 关联：title 全文→唯一 token→附件名→GSM 编号；`sep` 支持 TSV；矩阵注释列自动识别；行 ID reporter→symbol 走 mygene，缓存 `data/reporter_to_symbol_map.csv`）。GSE141255 已重跑成功 |
 | 12-24 | suppl 矩阵无统一下载入口 | 新增 `download_geo_suppl.py`（5 个系列级矩阵，幂等跳过已存在，存 `data/{GSE}_suppl/`） |
 | 12-24 | GSE96749/GSE96750 无注释且年龄信号弱 | 弃用决策，已从 `geo_priority_ids.txt` 移除 |
 
@@ -113,8 +114,5 @@ RNA-seq 三个系列的补充 counts 文件（`data/<GSE>_suppl/`，均已 gzip 
 
 ## 6. 下一步
 
-1. WSL 下载两个新矩阵：`python aging_analysis/geo/download_geo_suppl.py --gse GSE61260 --gse GSE141255`
-2. WSL 定向重跑 7 个受影响数据集：`python aging_analysis/geo/aging_analysis_step2_geo.py --gse GSE65219 --gse GSE18876 --gse GSE136344 --gse GSE71620 --gse GSE69832 --gse GSE61260 --gse GSE141255`
-   （列名修复 1 个 + gene_assignment 解析 4 个 + 新 suppl 2 个；GSE61260/GSE141255 的基因符号映射依赖矩阵注释列或 mygene reporter，看日志 `reporter 映射 N / M 行` 确认）
-3. 全量验证：预期 19 个数据集里 17 个确认基因级 + 2 个待确认；GSE5086 重跑须仍为 1 组 22880 基因 239 FDR。
-4. 改 `aging_comprehensive_analysis.py`（路径、列名、tissue 分组），再接评分。
+1. 决定 GSE61260 走哪条路：下 `RAW.tar`（555 MB，映射确定）或加 `positional` 关联（快，但依赖列序假设）。
+2. 改 `aging_comprehensive_analysis.py`（路径、列名、tissue 分组），再接评分。

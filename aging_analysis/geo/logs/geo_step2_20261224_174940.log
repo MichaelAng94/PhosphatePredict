@@ -1,0 +1,27 @@
+2026-12-24 17:49:40 [INFO] 项目根目录: /mnt/d/PhosphatePredict
+2026-12-24 17:49:40 [INFO] 日志文件: /mnt/d/PhosphatePredict/aging_analysis/geo/logs/geo_step2_20261224_174940.log
+2026-12-24 17:49:40 [INFO] ======================================================================
+2026-12-24 17:49:40 [INFO] GSE61260 开始分析
+2026-12-24 17:49:42 [INFO]   auto 关联命中: {'title': 0, 'token': 0, 'stem': 0, 'gsm': 0} / 134 列
+2026-12-24 17:49:42 [ERROR] GSE61260 分析失败
+Traceback (most recent call last):
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 814, in main
+    rec = process_dataset(gse_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 700, in process_dataset
+    gene_dfs, gene_mapped, notes = expr_from_suppl(gse_id, SUPPL_DATASETS[gse_id], gse, metas)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/d/PhosphatePredict/aging_analysis/geo/aging_analysis_step2_geo.py", line 513, in expr_from_suppl
+    raise ValueError('补充文件列与 GSM 无法关联（0 列匹配）')
+ValueError: 补充文件列与 GSM 无法关联（0 列匹配）
+2026-12-24 17:49:42 [INFO] ======================================================================
+2026-12-24 17:49:42 [INFO] GSE141255 开始分析
+2026-12-24 17:49:42 [INFO]   auto 关联命中: {'title': 22, 'token': 0, 'stem': 0, 'gsm': 0} / 22 列
+2026-12-24 17:49:42 [INFO]   补充列 22 / 22 合并到 22 个 GSM
+2026-12-24 17:49:42 [INFO]   样本 22，文库大小中位 1.25e+05；过滤后保留 13345 / 13345 行（CPM>=1 于至少 11 样本）
+2026-12-24 17:49:42 [INFO]   suppl: GSE141255_suppl/GSE141255_normalized_data.txt.gz
+2026-12-24 17:49:42 [INFO]   p<0.05: 444 / FDR<0.05: 0（便于新旧对比）
+2026-12-24 17:49:42 [INFO] GSE141255 完成: 1 组, 13345 基因, 0 显著(FDR<0.05)
+2026-12-24 17:49:42 [INFO] ======================================================================
+2026-12-24 17:49:42 [INFO] 汇总: {'failed': 1, 'completed': 1}
+2026-12-24 17:49:42 [INFO] 结果目录: /mnt/d/PhosphatePredict/aging_analysis/geo/data

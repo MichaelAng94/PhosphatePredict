@@ -1,0 +1,6 @@
+2026-12-24 17:49:24 [INFO] 日志文件: /mnt/d/PhosphatePredict/aging_analysis/geo/logs/geo_suppl_download_20261224_174924.log
+2026-12-24 17:49:24 [INFO] GSE61260 开始下载: https://ftp.ncbi.nlm.nih.gov/geo/series/GSE61nnn/GSE61260/suppl/GSE61260_datLiverNormalizedExpr.csv.gz
+2026-12-24 17:49:29 [INFO] GSE61260 完成: GSE61260_datLiverNormalizedExpr.csv.gz (14620912 bytes)
+2026-12-24 17:49:29 [INFO] GSE141255 开始下载: https://ftp.ncbi.nlm.nih.gov/geo/series/GSE141nnn/GSE141255/suppl/GSE141255_normalized_data.txt.gz
+2026-12-24 17:49:32 [INFO] GSE141255 完成: GSE141255_normalized_data.txt.gz (2513566 bytes)
+2026-12-24 17:49:32 [INFO] 下载汇总: 成功=2, 跳过=0, 失败=0

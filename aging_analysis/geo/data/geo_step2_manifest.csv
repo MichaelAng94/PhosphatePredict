@@ -1,22 +1,3 @@
 gse_id,status,reason,mode,n_gsm,n_aged,n_categorical,binary_age,n_groups,n_genes,n_sig,gene_mapped
-GSE5086,completed,,soft,81.0,81.0,0.0,,1.0,22880.0,239.0,True
-GSE164471,completed,,suppl,53.0,53.0,0.0,,1.0,12450.0,16.0,True
-GSE58137,completed,,soft,359.0,359.0,0.0,,2.0,30075.0,95.0,True
-GSE18876,completed,,soft,98.0,98.0,0.0,,1.0,22011.0,51.0,False
-GSE61260,failed,KeyError: 'ID_REF',,,,,,,,,
-GSE193141,completed,,suppl,159.0,159.0,0.0,,1.0,14391.0,3383.0,True
-GSE65219,completed,,soft,176.0,176.0,0.0,,1.0,47322.0,12540.0,False
-GSE71620,completed,,soft,420.0,420.0,0.0,,1.0,33297.0,10661.0,False
-GSE96749,completed,,soft,73.0,73.0,0.0,,1.0,19807.0,2.0,False
-GSE107037,completed,,soft,33.0,33.0,0.0,,1.0,22880.0,0.0,True
-GSE96750,completed,,soft,57.0,57.0,0.0,,1.0,19807.0,1.0,False
-GSE47881,completed,,soft,89.0,45.0,0.0,,1.0,22880.0,2116.0,True
-GSE25941,completed,,soft,36.0,36.0,36.0,Young=0/Old=1,1.0,22880.0,1588.0,True
-GSE69832,completed,,soft,43.0,43.0,0.0,,1.0,15479.0,362.0,False
-GSE141255,failed,KeyError: 'ID_REF',,,,,,,,,
-GSE182338,completed,,suppl,120.0,120.0,0.0,,2.0,24122.0,0.0,True
-GSE136344,completed,,soft,30.0,30.0,0.0,,1.0,15940.0,155.0,False
-GSE38718,completed,,soft,22.0,22.0,22.0,young=0/old=1,1.0,22880.0,1272.0,True
-GSE1428,completed,,soft,22.0,22.0,22.0,young=0/old=1,1.0,13237.0,20.0,True
-GSE674,completed,,soft,30.0,30.0,0.0,,2.0,24435.0,1.0,True
-GSE28422,completed,,soft,110.0,54.0,54.0,Young=0/Old=1,1.0,22880.0,2306.0,True
+GSE61260,failed,ValueError: 补充文件列与 GSM 无法关联（0 列匹配）,,,,,,,,,
+GSE141255,completed,,suppl,22.0,22.0,0.0,,1.0,13345.0,0.0,True
