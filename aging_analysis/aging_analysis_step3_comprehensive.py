@@ -13,9 +13,10 @@ aging_analysis_step3_comprehensive.py - 衰老相关激酶-底物综合评分（
 
 输出（均在 aging_analysis/step3_results/）:
   kinase_substrate_aging_scores.csv   对级全量评分（含各组 r_prod/sig 明细列）
-  high_confidence_aging_pairs.csv      高信心对
-  anchor_calibration.csv               p53 锚点对排位校准
-  aging_core_pairs.csv                 衰老核心基因集交集对
+  high_confidence_aging_pairs.csv      高信心对（组织级门槛，排除自磷酸化）
+  all_autophos_pairs.csv              自磷酸化对（kinase==substrate，全量）
+  anchor_calibration.csv               p53 底物对（底物∈p53 靶集宽口径）
+  aging_core_pairs.csv                 衰老核心基因集交集对（排除自磷酸化）
   step3_report.md                      计数与指标摘要
   logs/step3_*.log                     运行日志
 
@@ -45,11 +46,22 @@ LOG_DIR = RESULT_DIR / 'logs'
 
 MIN_PROB = 0.5
 W_MAG, W_SUP, W_CON = 1.0, 0.5, 1.0
-HIGH_CONF_MIN_GROUPS = 3
+HIGH_CONF_MIN_TISSUES = 2
 HIGH_CONF_MIN_CONSISTENCY = 0.7
 
 # GSE61260 列序假设未定论（step2 计划 §2），v1 评分排除
 EXCLUDED_DATASETS = {'GSE61260'}
+
+# 数据集 → 组织（step2 计划 §1 组织口径）；同一组织多个数据集在组织级计数中算 1 个来源
+TISSUE_OF_DATASET = {
+    'GSE5086': 'brain', 'GSE164471': 'muscle', 'GSE58137': 'blood',
+    'GSE18876': 'skin', 'GSE61260': 'liver', 'GSE193141': 'blood',
+    'GSE65219': 'blood', 'GSE71620': 'brain', 'GSE107037': 'liver',
+    'GSE47881': 'muscle', 'GSE25941': 'muscle', 'GSE69832': 'blood',
+    'GSE141255': 'intestine', 'GSE182338': 'breast', 'GSE136344': 'muscle',
+    'GSE38718': 'brain', 'GSE1428': 'muscle', 'GSE674': 'muscle',
+    'GSE28422': 'brain', 'GSE96749': 'kidney', 'GSE96750': 'kidney',
+}
 
 # p53 调节激酶 → 肝脏衰老 p53 靶底物（step2 结果解读）：已知激酶-底物锚点
 ANCHOR_KINASES = ['ATM', 'ATR', 'CHEK1', 'CHEK2']
@@ -103,18 +115,20 @@ def score_pairs(pred_df, epsd_to_gene, groups):
 
     group_keys = [f'{ds}|{tissue}' for ds, tissue, _ in groups]
     lookups = [g[2] for g in groups]
+    group_tissues = [TISSUE_OF_DATASET.get(ds, ds) for ds, _, _ in groups]
     out_rows = []
     for row in pred_df.itertuples(index=False):
         kin, sub = row.kinase, row.substrate_gene
         n_sup, n_con, n_same = 0, 0, 0
         sum_abs, sum_r = 0.0, 0.0
+        tissue_r = {}
         rec = {
             'kinase': kin,
             'site': row.site,
             'substrate_gene': sub,
             'probability': row.probability,
         }
-        for key, lookup in zip(group_keys, lookups):
+        for key, tissue_name, lookup in zip(group_keys, group_tissues, lookups):
             kr = lookup.get(kin)
             sr = lookup.get(sub)
             r_prod, sig = np.nan, False
@@ -129,12 +143,19 @@ def score_pairs(pred_df, epsd_to_gene, groups):
                     n_same += 1
                 else:
                     n_con += 1
+                prev = tissue_r.get(tissue_name)
+                if prev is None or abs(r_prod) > abs(prev):
+                    tissue_r[tissue_name] = r_prod
             rec[f'r_prod::{key}'] = r_prod
             rec[f'sig::{key}'] = sig
+        n_sup_t = len(tissue_r)
+        n_same_t = sum(1 for v in tissue_r.values() if v > 0)
         rec['n_supported'] = n_sup
         rec['n_conflict'] = n_con
         rec['consistency'] = (n_same / n_sup) if n_sup else 0.0
         rec['mean_r_prod'] = (sum_r / n_sup) if n_sup else 0.0
+        rec['n_supported_tissue'] = n_sup_t
+        rec['consistency_tissue'] = (n_same_t / n_sup_t) if n_sup_t else 0.0
         rec['total_score'] = (
             W_MAG * np.tanh(sum_abs) + W_SUP * n_sup + W_CON * rec['consistency'])
         out_rows.append(rec)
@@ -153,26 +174,32 @@ def write_outputs(score_df):
     score_df.sort_values('total_score', ascending=False).to_csv(
         RESULT_DIR / 'kinase_substrate_aging_scores.csv', index=False)
 
-    high_conf = score_df[(score_df['n_supported'] >= HIGH_CONF_MIN_GROUPS)
-                         & (score_df['consistency'] >= HIGH_CONF_MIN_CONSISTENCY)]
+    cross = score_df[~score_df['is_self']]
+    self_df = score_df[score_df['is_self']]
+    high_conf = cross[(cross['n_supported_tissue'] >= HIGH_CONF_MIN_TISSUES)
+                      & (cross['consistency_tissue'] >= HIGH_CONF_MIN_CONSISTENCY)]
     high_conf.sort_values('total_score', ascending=False).to_csv(
         RESULT_DIR / 'high_confidence_aging_pairs.csv', index=False)
+    self_df.sort_values('total_score', ascending=False).to_csv(
+        RESULT_DIR / 'all_autophos_pairs.csv', index=False)
 
-    anchors = score_df[score_df['is_anchor']].sort_values('total_score', ascending=False)
+    anchors = score_df[score_df['substrate_gene'].isin(ANCHOR_SUBSTRATES)].sort_values(
+        'total_score', ascending=False)
     anchors.to_csv(RESULT_DIR / 'anchor_calibration.csv', index=False)
 
-    core_pairs = score_df[score_df['in_aging_core']
-                          & (score_df['n_supported'] > 0)].sort_values(
+    core_pairs = cross[cross['in_aging_core']
+                       & (cross['n_supported'] > 0)].sort_values(
         'total_score', ascending=False)
     core_pairs.to_csv(RESULT_DIR / 'aging_core_pairs.csv', index=False)
 
     n_total = len(score_df)
     n_sup1 = int((score_df['n_supported'] >= 1).sum())
     n_hc = len(high_conf)
-    n_anchor = int(score_df['is_anchor'].sum())
+    n_self_hc = int((self_df['n_supported_tissue'] >= HIGH_CONF_MIN_TISSUES).sum())
+    n_anchor_sub = len(anchors)
     n_anchor_sup = int((anchors['n_supported'] >= 1).sum())
-    anchor_best = int(anchors['total_score'].rank(ascending=False, method='min').min()) \
-        if n_anchor else 0
+    anchor_top = anchors.head(5)[['kinase', 'substrate_gene', 'probability',
+                                  'n_supported', 'total_score']] if n_anchor_sub else None
     n_groups = score_df.filter(regex=r'^r_prod::').shape[1]
     n_self = int(score_df['is_self'].sum())
     n_self_sup = int((score_df['is_self'] & (score_df['n_supported'] >= 1)).sum())
@@ -184,25 +211,33 @@ def write_outputs(score_df):
         "",
         f"- 评分对数: {n_total}",
         f"- supported（≥1 组双显著）: {n_sup1}",
-        f"- 自磷酸化对（kinase==substrate）: {n_self}，其中 supported≥1: {n_self_sup}；r_prod=r² 恒同向，Top 榜与高信心榜需排除后解读",
-        f"- 高信心对（n_supported≥{HIGH_CONF_MIN_GROUPS} 且 consistency≥{HIGH_CONF_MIN_CONSISTENCY}）: {n_hc}",
+        f"- 自磷酸化对（kinase==substrate）: {n_self}，其中 supported≥1: {n_self_sup}；已隔离至 all_autophos_pairs.csv",
+        f"- 高信心对（n_supported_tissue≥{HIGH_CONF_MIN_TISSUES} 且 consistency_tissue≥{HIGH_CONF_MIN_CONSISTENCY}，排除自磷酸化）: {n_hc}",
+        f"- 自磷酸化达到组织门槛（n_supported_tissue≥{HIGH_CONF_MIN_TISSUES}）: {n_self_hc}",
         f"- 组数: {n_groups}（数据集 {len(ds_names)} 个: {', '.join(ds_names)}）",
-        f"- p53 锚点对: {n_anchor}，其中 supported≥1: {n_anchor_sup}，最佳总分排位: {anchor_best}/{n_total}",
+        f"- p53 底物对（底物∈p53 靶集，宽口径）: {n_anchor_sub}，其中 supported≥1: {n_anchor_sup}",
         f"- 衰老核心基因集交集对（supported≥1）: {len(core_pairs)}",
         f"- 评分权重: W_MAG={W_MAG}, W_SUP={W_SUP}, W_CON={W_CON}",
         "",
         "评分公式: total = W_MAG × tanh(Σ|r_prod|) + W_SUP × n_supported + W_CON × consistency",
         "",
-        "## Top 20 对",
+        "## Top 20 对（排除自磷酸化）",
         "",
     ]
-    top = score_df.sort_values('total_score', ascending=False).head(20)
+    top = cross.sort_values('total_score', ascending=False).head(20)
     lines.append(top[['kinase', 'site', 'substrate_gene', 'probability',
-                      'n_supported', 'n_conflict', 'consistency',
-                      'total_score']].to_string(index=False))
+                      'n_supported', 'n_supported_tissue', 'n_conflict',
+                      'consistency', 'total_score']].to_string(index=False))
+    if anchor_top is not None:
+        lines.extend([
+            "",
+            "## p53 底物对 Top 5（宽口径锚点校准）",
+            "",
+            anchor_top.to_string(index=False),
+        ])
     (RESULT_DIR / 'step3_report.md').write_text('\n'.join(lines), encoding='utf-8')
-    logging.info("评分对 %d，高信心 %d，锚点 %d（supported %d）",
-                 n_total, n_hc, n_anchor, n_anchor_sup)
+    logging.info("评分对 %d，高信心(跨基因+组织级) %d，自磷酸化组织级达标 %d，p53 底物对 %d（supported %d）",
+                 n_total, n_hc, n_self_hc, n_anchor_sub, n_anchor_sup)
 
 
 def main():

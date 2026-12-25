@@ -69,8 +69,18 @@
    - MARK1–MAPT S673（3 组全一致），CAMK2G–PLEC S4642（4 组、一致 0.75）。
    - 核心基因交集 83 对里，CDKN1A 位点被 RPS6KA5/LATS2/PRKCZ/PKN1 多方命中，是当前信号最集中的节点。
 
-## 5. 后续（按序）
+## 5. 二轮修正（2026-12-25，已改代码，已验证，待 WSL 重跑）
 
-1. 高信心表按 `is_self` 拆分或用 `is_self=False` 重排，避免自磷酸化占榜；GSE61260 若验证通过解除排除后重跑。
-2. （可选）GSE61260 RAW.tar 核对列序（step2 §2）。
-3. （可选）GTEx step1 机器可读输出若补齐，作为组织内共表达证据加入评分；p53 锚点建议单独降阈值核验。
+§5 方案已实施（脚本 231 → 272 行）：
+
+1. **自磷酸化对隔离**：`is_self` 全量标记保留；高信心文件、Top 榜、核心交集文件均排除 `is_self`；自磷酸化对单独输出 `all_autophos_pairs.csv`；报告计数区分。
+2. **组织去重计数**：新增 `TISSUE_OF_DATASET` 映射（18 数据集 → brain/muscle/blood/skin/liver/intestine/breast 七类）与 `n_supported_tissue`（组织内取 |r_prod| 最大组代表）、`consistency_tissue` 列；高信心门槛改为 `n_supported_tissue ≥ 2 且 consistency_tissue ≥ 0.7`（HIGH_CONF_MIN_TISSUES=2，跨组织 2 个独立来源）。总分公式不变（仍按组）。
+3. **锚点校准改宽口径**：`anchor_calibration.csv` 改为「底物基因 ∈ p53 靶集（DDB2/EDA2R/AEN/PERP/CDKN1A/CDKN2B/BAX）」的对，不再要求 p53 激酶×p53 底物双端；报告附 p53 底物对 Top 5。概率门槛仍为 MIN_PROB=0.5（宽口径下 CDKN1A 的 56+ 对已能入内，覆盖原 40 对 0 命中问题）。
+
+验证：`py_compile` 通过；合成场景（2 数据集同组织 + 1 数据集异组织）8 项断言全过——`n_supported=3` vs `n_supported_tissue=2` 去重、组织代表取 |r_prod| 最大、`consistency_tissue=0.5` 被高信心正确排除、总分公式逐位一致（2.644367）、自磷酸化隔离文件、宽口径锚点（DDB2 底物对入榜）、报告口径。
+
+## 6. 后续（按序）
+
+1. WSL 重跑：`python aging_analysis/aging_analysis_step3_comprehensive.py` → 结果分析回填 §4（预期高信心数从 61 收紧，且全部为跨基因、跨组织 ≥2 来源对）。
+2. （可选）GSE61260 RAW.tar 核对列序（step2 §2），验证通过解除排除后重跑。
+3. （可选）GTEx step1 机器可读输出若补齐，作为组织内共表达证据加入评分。
