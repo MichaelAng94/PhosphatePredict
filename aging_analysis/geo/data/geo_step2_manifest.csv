@@ -1,3 +1,20 @@
 gse_id,status,reason,mode,n_gsm,n_aged,n_categorical,binary_age,n_groups,n_genes,n_sig,gene_mapped
-GSE61260,failed,ValueError: 补充文件列与 GSM 无法关联（0 列匹配）,,,,,,,,,
-GSE141255,completed,,suppl,22.0,22.0,0.0,,1.0,13345.0,0.0,True
+GSE5086,completed,,soft,81,81,0,,1,22880,239,True
+GSE164471,completed,,suppl,53,53,0,,1,12450,16,True
+GSE58137,completed,,soft,359,359,0,,2,30075,95,True
+GSE18876,completed,,soft,98,98,0,,1,17324,57,True
+GSE61260,completed,,suppl,134,134,0,,1,19927,1726,True
+GSE193141,completed,,suppl,159,159,0,,1,14391,3383,True
+GSE65219,completed,,soft,176,176,0,,1,22452,7911,True
+GSE71620,completed,,soft,420,420,0,,1,20254,8186,True
+GSE107037,completed,,soft,33,33,0,,1,22880,0,True
+GSE47881,completed,,soft,89,45,0,,1,22880,2116,True
+GSE25941,completed,,soft,36,36,36,Young=0/Old=1,1,22880,1588,True
+GSE69832,completed,,soft,43,43,0,,1,13456,197,True
+GSE141255,completed,,suppl,22,22,0,,1,13345,0,True
+GSE182338,completed,,suppl,120,120,0,,2,24122,0,True
+GSE136344,completed,,soft,30,30,0,,1,15288,165,True
+GSE38718,completed,,soft,22,22,22,young=0/old=1,1,22880,1272,True
+GSE1428,completed,,soft,22,22,22,young=0/old=1,1,13237,20,True
+GSE674,completed,,soft,30,30,0,,2,24435,1,True
+GSE28422,completed,,soft,110,54,54,Young=0/Old=1,1,22880,2306,True
