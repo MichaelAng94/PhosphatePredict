@@ -52,15 +52,17 @@ HIGH_CONF_MIN_CONSISTENCY = 0.7
 # GSE61260 列序假设未定论（step2 计划 §2），v1 评分排除
 EXCLUDED_DATASETS = {'GSE61260'}
 
-# 数据集 → 组织（step2 计划 §1 组织口径）；同一组织多个数据集在组织级计数中算 1 个来源
+# 数据集 → 组织（step2 计划 §1 组织口径；同一组织多个数据集在组织级计数中算 1 个来源）
+# 组织标签以 SOFT series 元数据为准：GSE5086=rectus abdominis、GSE38718=biceps brachii、
+# GSE28422=vastus lateralis 均为骨骼肌（2026-12-26 核验），脑只有 GSE71620 一个数据集
 TISSUE_OF_DATASET = {
-    'GSE5086': 'brain', 'GSE164471': 'muscle', 'GSE58137': 'blood',
+    'GSE5086': 'muscle', 'GSE164471': 'muscle', 'GSE58137': 'blood',
     'GSE18876': 'skin', 'GSE61260': 'liver', 'GSE193141': 'blood',
     'GSE65219': 'blood', 'GSE71620': 'brain', 'GSE107037': 'liver',
     'GSE47881': 'muscle', 'GSE25941': 'muscle', 'GSE69832': 'blood',
     'GSE141255': 'intestine', 'GSE182338': 'breast', 'GSE136344': 'muscle',
-    'GSE38718': 'brain', 'GSE1428': 'muscle', 'GSE674': 'muscle',
-    'GSE28422': 'brain', 'GSE96749': 'kidney', 'GSE96750': 'kidney',
+    'GSE38718': 'muscle', 'GSE1428': 'muscle', 'GSE674': 'muscle',
+    'GSE28422': 'muscle', 'GSE96749': 'kidney', 'GSE96750': 'kidney',
 }
 
 # p53 调节激酶 → 肝脏衰老 p53 靶底物（step2 结果解读）：已知激酶-底物锚点
