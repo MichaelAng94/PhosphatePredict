@@ -3,8 +3,8 @@
 - 评分对数: 39028
 - supported（≥1 组双显著）: 17191
 - 自磷酸化对（kinase==substrate）: 884，其中 supported≥1: 746；已隔离至 all_autophos_pairs.csv
-- 高信心对（n_supported_tissue≥2 且 consistency_tissue≥0.7，排除自磷酸化）: 728
-- 自磷酸化达到组织门槛（n_supported_tissue≥2）: 335
+- 高信心对（n_supported_tissue≥2 且 consistency_tissue≥0.7，排除自磷酸化）: 727
+- 自磷酸化达到组织门槛（n_supported_tissue≥2）: 390
 - 组数: 21（数据集 18 个: GSE107037, GSE136344, GSE141255, GSE1428, GSE164471, GSE182338, GSE18876, GSE193141, GSE25941, GSE28422, GSE38718, GSE47881, GSE5086, GSE58137, GSE65219, GSE674, GSE69832, GSE71620）
 - p53 底物对（底物∈p53 靶集，宽口径）: 77，其中 supported≥1: 63
 - 衰老核心基因集交集对（supported≥1）: 83
@@ -21,11 +21,11 @@ RPS6KA5   EP0007052_S21          HMGN1     0.934456            4                
 RPS6KA5    EP0007052_S7          HMGN1     0.954768            4                   3           0         1.00     3.629805
 RPS6KA5   EP0007052_S25          HMGN1     0.935427            4                   3           0         1.00     3.629805
   STK25   EP0019258_S58          YWHAZ     0.970158            5                   3           4         0.20     3.462690
-  LRRK2   EP0021721_S19            PTS     0.808796            4                   3           2         0.50     3.356833
- CAMK2G EP0026484_S4642           PLEC     0.514803            4                   2           1         0.75     3.326785
-   PDK2  EP0007680_S232          PDHA1     0.998391            3                   2           0         1.00     3.229845
-   PDK2  EP0007680_S300          PDHA1     0.998365            3                   2           0         1.00     3.229845
-   PDK2  EP0007680_S293          PDHA1     0.998364            3                   2           0         1.00     3.229845
+  LRRK2   EP0021721_S19            PTS     0.808796            4                   2           2         0.50     3.356833
+ CAMK2G EP0026484_S4642           PLEC     0.514803            4                   3           1         0.75     3.326785
+   PDK2  EP0007680_S232          PDHA1     0.998391            3                   1           0         1.00     3.229845
+   PDK2  EP0007680_S300          PDHA1     0.998365            3                   1           0         1.00     3.229845
+   PDK2  EP0007680_S293          PDHA1     0.998364            3                   1           0         1.00     3.229845
   PRKCZ  EP0014421_S160         CDKN1A     0.853377            4                   3           2         0.50     3.217126
   PRKCZ  EP0014421_S146         CDKN1A     0.539061            4                   3           2         0.50     3.217126
   MARK1  EP0008770_S575           MAPT     0.528039            3                   2           0         1.00     3.048290

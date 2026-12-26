@@ -3,12 +3,12 @@
 > 对象：`aging_analysis/aging_analysis_step3_comprehensive.py`（2026-12-25 由 `aging_analysis/geo/aging_comprehensive_analysis.py` 移入并改名；原 1333 行试点版从未跑通）。
 > 目标：把模型预测（376 激酶 × 11,826 位点）与 step2 的 19 个 GEO 衰老数据集基因~年龄相关性结果整合，为每个激酶-底物对打分，输出高信心「衰老相关激酶-底物对」。
 > 上游：step2 `aging_analysis/geo/data/{GSE}_age_correlation.csv`（19 个数据集全基因级，结果解读见 `docs/geo_step2_修正计划.md` §1）。
-> 状态：2026-12-25 重写及二轮修正完成；2026-12-26 组织映射修正（3 个数据集 brain→muscle，见 §5.4/§6.5），待 WSL 三轮重跑出最终高信心名单。
+> 状态：2026-12-26 三轮全量运行完成，三处组织映射修正已生效；最终高信心名单 727 条，结果见 §6.6。
 
 ## 1. 当前状态
 
-- **2026-12-25 19:07 二轮全量运行完成**：预测 52310 对（prob≥0.5）→ EPSD 映射 2532 条 → 可评分 39028 对；supported≥1 组 17191；非自磷酸化高信心 728；p53 底物对 77（supported 63）；核心交集 83。日志 `step3_results/logs/step3_20261225_190700.log`。
-- 当前 728 条不是最终定稿：发现 GSE28422 组织映射错误；仅修正该映射的离线敏感性重算为 716 条，重点候选不变，详见 §6.5。
+- **2026-12-26 20:00 三轮全量运行完成**：预测 52310 对（prob≥0.5）→ EPSD 映射 2532 条 → 可评分 39028 对；supported≥1 组 17191；非自磷酸化高信心 **727**；自磷酸化组织级达标 390；p53 底物对 77（supported 63）；核心交集 83。日志 `step3_results/logs/step3_20261226_200043.log`。
+- 当前输出已包含 GSE5086、GSE38718、GSE28422 三处 brain→muscle 修正，替代二轮 728 条及仅修 GSE28422 的 716 条敏感性估计。
 - 命令（WSL 项目根目录）：`python aging_analysis/aging_analysis_step3_comprehensive.py`（无参数，路径/权重/阈值全部写死在脚本头常量）。
 - 输入（写死）：`prediction/kinase_substrate_predictions.csv`（probability ≥ 0.5）、`origin_data/mapping_epsd_to_gene.csv`、`aging_analysis/geo/data/{GSE}_age_correlation.csv` × 白名单（`geo_priority_ids.txt`，排除 GSE61260——列序假设未定论，step2 §2）。
 - 评分口径：按 `数据集|tissue` 组（清单 19 个数据集，排除 GSE61260 后 18 个 → 21 组）逐组计算 `r_prod = r_kinase × r_substrate`（两者在该组都 FDR<0.05 才计入，r 缺失（NaN）不计），对级汇总 `n_supported`（计入组数）、`n_conflict`（反向组数）、`consistency`（同向占比）、`mean_r_prod`；总分 `W_MAG × tanh(Σ|r_prod|) + W_SUP × n_supported + W_CON × consistency`（1.0 / 0.5 / 1.0）。
@@ -32,7 +32,7 @@
 | 输出目录 results/result 两个拼写 | 统一 `aging_analysis/step3_results/` |
 | `model_kinase_list.txt`（807 个含别名）与预测 kinase 名空间不一致 | 不再使用；直接取预测文件 kinase 列（图节点名） |
 | `kinase_mapping_final.csv` 不存在导致 `load_kinase_aliases` 恒空 | 删除该函数 |
-| GTEx（step1）接入：`gtex_correlation_results.csv` 不存在，xlsx 为人工汇总 | v1 不接 GTEx，留待后续（见 §4） |
+| GTEx（step1）接入 | 重写时机器可读结果尚未接入；2026-12-22 已生成 `aging_analysis/gtex/gtex_correlation_results.csv`，当前 step3 仍未读取，实际状态见 §7.4 |
 | r 为 NaN 但 significant=True 时污染 r_prod（statsmodels 缺失的降级场景） | 评分加 `pd.notna` 双重防护（合成验证 T-e 覆盖） |
 | `to_markdown` 依赖 tabulate（WSL 未必有） | 改 `to_string` |
 
@@ -40,7 +40,7 @@
 
 - `py_compile` 通过。
 - 合成 mini step2 结果（2 数据集 × 4 组，含多 tissue 后缀、NaN+significant 降级形态、白名单外文件）+ mini 预测文件 → 手算期望逐项断言：白名单/EXCLUDED 过滤、对数与去重、`tanh(Σ|r_prod|)+W_SUP×n+W_CON×consistency` 总分逐位对上手算（3.326697 精确一致）、NaN 防护组不计入、无匹配零分、锚点/核心基因标记互斥性（DDB2=锚点底物、TGFBR3=核心一致基因）、高信心筛选、核心交集文件、报告计数与 5 个输出文件齐全，全过。
-- 待 WSL 全量跑后回填运行记录：重点看 p53 锚点对的排位（预期 ATM×DDB2/EDA2R 等 n_supported ≥ 2——脑/骨骼肌/PBMC 都有 CDKN/p53 信号）与高信心对数量。**实际结果与预期不符：锚点为 0**，原因见 §4 第 2 条。
+- WSL 首轮、二轮和三轮结果分别见 §4、§6.1–6.5、§6.6；首轮窄口径锚点为 0 的原因见 §4 第 2 条。
 
 ## 4. 运行记录（2026-12-25 15:03，WSL 全量）
 
@@ -137,19 +137,34 @@ RPS6KA5–HMGN1 的三个位点共享同一套 GEO 证据，应视为一个关�
 
 step2 结果将 GSE28422 标为 `Vastus lateralis muscle`，但脚本 `TISSUE_OF_DATASET` 将其写成 `brain`。因此部分肌肉证据被误计为跨组织证据。
 
-- 当前 728 条中，85 条包含 GSE28422 支持；其中 **50 条只有 GSE25941 与 GSE28422 两个肌肉数据集支持**，按正确组织归属只有 1 个组织，不应满足跨组织门槛。
+- 二轮 728 条中，85 条包含 GSE28422 支持；其中 **50 条只有 GSE25941 与 GSE28422 两个肌肉数据集支持**，按正确组织归属只有 1 个组织，不应满足跨组织门槛。
 - 仅将 GSE28422 改为 muscle 的离线敏感性重算得到 **716 条**：原结果保留 676、移除 52，另有 40 条因组织代表值和一致性变化而进入。
 - 上述第一、第二优先级关系全部保留；RPS6KA5–CDKN1A 仍因组织一致性 2/3 被排除；p53 高信心 1 条和核心基因交集 8 条均不变。
-- 716 是敏感性估计，不是已生成结果。当前 728 可作为探索性清单，但修正映射并重跑前不应作为最终高信心名单。
-- **12-26 补充核验**：对全部 18 个数据集逐一核对 SOFT series 元数据，发现误标不止 GSE28422——**GSE5086 与 GSE38718 同为骨骼肌（rectus abdominis / biceps brachii），此前也误标为脑**；已随 §5.4 一并修正。三处同时修正后，上述 716（仅修 GSE28422 的估计）不再适用——GSE5086（239 FDR）与 GSE38718（1272 FDR）从脑并入肌肉池，会同时造成双向变化（原「脑+肌肉」组合从 2 组织降为 1 组织的排除，与原「脑+脑」组合升为 2 组织的进入），最终数字以 WSL 三轮重跑为准。
+- 716 仅是敏感性估计，已被第三轮实际结果 727 替代；二轮 728 也不再作为最终高信心名单。
+- **12-26 补充核验**：对全部 18 个数据集逐一核对 SOFT series 元数据，发现误标不止 GSE28422——**GSE5086 与 GSE38718 同为骨骼肌（rectus abdominis / biceps brachii），此前也误标为脑**；已随 §5.4 一并修正。三处同时修正后，上述 716（仅修 GSE28422 的估计）不再适用，第三轮实际结果为 727 条，见 §6.6。
 
-### 6.6 当前结论
+### 6.6 三轮全量结果与当前结论（2026-12-26 20:00）
 
-技术上，step3 已稳定跑通，自磷酸化偏倚已隔离，能够得到可复核的跨数据集候选。生物学上，当前最稳健的是 **LATS2–CDKN1A** 与 **RPS6KA5–HMGN1**，其次是 **PDK2–PDHA1**、**MARK1–MAPT**。这些仍是“预测 + GEO 表达相关证据”，不是实验验证或因果证明。
+日志：`aging_analysis/step3_results/logs/step3_20261226_200043.log`。三处组织映射修正已生效；可评分对、supported、p53 底物对总数和核心基因对总数均不变，变化仅来自组织级筛选。
+
+| 指标 | 三轮结果 |
+|---|---:|
+| 非自磷酸化高信心 | **727**（二轮 728，净减 1；716 敏感性估计作废） |
+| 自磷酸化达到组织门槛 | 390 |
+| p53 底物对 | 77，supported 63；高信心仍为 LATS2–CDKN1A S146 1 条 |
+| 衰老核心基因对 | 83；其中高信心 8 条，仍为 4 个关系 |
+
+- 727 条位点记录对应 **393 个唯一激酶–底物关系**、623 个位点、95 个激酶和 264 个底物；160 个多位点关系贡献 494 行（67.9%），不能解释为 727 个独立调控关系。
+- 705 条仅有 2 个组织支持，667 条仅有 2 组支持；455 条（62.6%）的全部支持仍只来自 GSE65219 与 GSE71620。名单可用于候选筛选，但多数证据仍偏弱。
+- 第一优先级不变：**LATS2–CDKN1A S146** 与 **RPS6KA5–HMGN1 S7/S21/S25**，均为 4 组、3 组织、零冲突。
+- **PDK2–PDHA1 S232/S293/S300 退出高信心**：修正后 3 组支持全部属于肌肉，`n_supported_tissue=1`，不再满足跨组织门槛。
+- **MARK1–MAPT** 7 个位点仍保留（3 组、2 组织、零冲突）；RPS6KA5–CDKN1A 与 CAMK2G–PLEC 仍因组织一致性 2/3 被排除。
+
+当前最稳健的候选仍是 **LATS2–CDKN1A** 与 **RPS6KA5–HMGN1**，其次是 **MARK1–MAPT**。这些均为“模型预测 + GEO 表达相关证据”，不是实验验证或因果证明。
 
 ## 7. 后续（按序）
 
-1. 【已改代码，12-26】组织映射修正完成——范围由 §7 原定的 GSE28422 一处扩为三处（§5.4）。WSL 重跑 `python aging_analysis/aging_analysis_step3_comprehensive.py`，以三轮输出替换当前探索性名单（728/716 均不再适用）。
-2. 对 §6.3 的优先关系做关系级汇总和文献复核，避免多位点重复占用候选名额（在三轮输出上进行）。
-3. （可选）GSE61260 RAW.tar 核对列序（step2 §2），验证通过解除排除后重跑。
-4. （可选）GTEx step1 机器可读输出若补齐，作为组织内共表达证据加入评分。
+1. 【已完成，12-26】三处组织映射修正及 WSL 三轮重跑完成，最终名单为 727 条；后续分析以 `step3_20261226_200043.log` 对应输出为准。
+2. 对 §6.6 的优先关系做关系级汇总和文献复核，避免多位点重复占用候选名额。
+3. 【已核实，12-26；仍维持排除】本地未下载 `GSE61260_RAW.tar`。NCBI `filelist.txt` 确认远端压缩包为 **582,041,600 B（约 555 MiB）**，含 134 个带 GSM 编号的原始 `CEL.gz`；SOFT 元数据注明表达值为 **Bioconductor `oligo` 的 log2 RMA 基因级结果**。这些原始文件名虽能提供 GSM 映射，但不能证明标准化矩阵 `Sample1…134` 的列序就是 GSM 顺序，因此 `EXCLUDED_DATASETS={'GSE61260'}` 暂不解除，第三轮结果未纳入该数据集。若要定论，需完整下载 RAW，对 134 个 CEL 按作者方法整体做 RMA，再按 GSM 与标准化矩阵逐列数值比对；仅下载压缩包或抽取单个 CEL 直接比较不足以验证。远端清单：`https://ftp.ncbi.nlm.nih.gov/geo/series/GSE61nnn/GSE61260/suppl/filelist.txt`。
+4. 【数据已具备，尚未接入】GTEx 机器可读结果已存在于 `aging_analysis/gtex/gtex_correlation_results.csv`：2026-12-22 全量运行生成 **2,021,054 行 × 12 列**，覆盖 30 个组织、74,942 个进入表达匹配的预测对，其中组织内 BH-FDR<0.05 共 1,384,016 行；日志为 `aging_analysis/gtex/logs/aging_step1_gtex_20261222_144128.log`。因此不再是“等待补齐数据”，但当前三轮评分**未使用 GTEx**。该文件衡量的是组织内激酶–底物表达共相关，不是表达~年龄相关；若接入，应作为独立共表达证据，先按激酶–底物基因–组织去重（同一位点展开会重复相同相关系数），再单独定义权重，不能直接并入 GEO 的 `r_prod`。默认输入仍为预测 Top 100000 和按文件名排序的前 30 个组织，并非全量预测与全部 GTEx 组织。
