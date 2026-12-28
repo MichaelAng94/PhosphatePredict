@@ -4,6 +4,8 @@
 - supported（≥1 组双显著）: 17191
 - 自磷酸化对（kinase==substrate）: 884，其中 supported≥1: 746；已隔离至 all_autophos_pairs.csv
 - 高信心对（n_supported_tissue≥2 且 consistency_tissue≥0.7，排除自磷酸化）: 727
+- 严格高信心（核心+中间层，n_supported≥3）: 60；长尾候选池（仅2组支持）: 667
+- 组织方向冲突对（≥2组织、n_conflict>0且consistency_tissue<1）: 1971；见 conflict_pairs.csv
 - 自磷酸化达到组织门槛（n_supported_tissue≥2）: 390
 - 组数: 21（数据集 18 个: GSE107037, GSE136344, GSE141255, GSE1428, GSE164471, GSE182338, GSE18876, GSE193141, GSE25941, GSE28422, GSE38718, GSE47881, GSE5086, GSE58137, GSE65219, GSE674, GSE69832, GSE71620）
 - p53 底物对（底物∈p53 靶集，宽口径）: 77，其中 supported≥1: 63
@@ -44,3 +46,11 @@ RPS6KA5         CDKN1A     0.675939            5     4.171456
   PRKCZ         CDKN1A     0.853377            4     3.217126
   PRKCZ         CDKN1A     0.539061            4     3.217126
    PKN1         CDKN1A     0.699221            3     2.640205
+
+## GTEx 共表达校验（§7.1，独立证据列）
+
+- 输入行: 2021054（组织类映射 1146760，未映射 874294）
+- 高信心对 727 中 GTEx 有 r 值: 680（93.5%）
+- GEO 证据组织与 GTEx 有值组织存在交集的对: 680（93.5%）
+- GTEx r 分布: 中位 0.123，正值占比 65.1%
+- 激酶名对齐: 规范化 0 个别名；明细见 gtex_check.csv

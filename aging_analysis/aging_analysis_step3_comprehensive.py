@@ -200,7 +200,7 @@ def attach_gtex_evidence(high_conf, epsd_to_gene, namer):
     """GTEx 共表达校验层（§7.1）：为高信心对补 GTEx 正常组织 r/p 证据列。
 
     独立证据列，不并入 total_score。GTEx 行为预测对×位点×30 组织展开，
-    接入时统一为 激酶-底物基因-组织类 单元（r 为基因级，去重即唯一）。
+    接入时按 激酶-底物基因-组织类 聚合，亚组织 r/p_adj 取中位数。
     追加报告节行；GTEX_FILE 缺失时返回 None，主流程照常。
     """
     if not GTEX_FILE.exists():
@@ -213,8 +213,10 @@ def attach_gtex_evidence(high_conf, epsd_to_gene, namer):
     n_unmapped = int(gtex['tissue_class'].isna().sum())
     gtex = gtex.dropna(subset=['tissue_class'])
     gtex['substrate_gene'] = gtex['substrate_epsd'].map(epsd_to_gene)
-    pair_tissue = gtex.dropna(subset=['substrate_gene']).drop_duplicates(
-        subset=['kinase', 'substrate_gene', 'tissue_class'])
+    pair_tissue = (gtex.dropna(subset=['substrate_gene'])
+                   .groupby(['kinase', 'substrate_gene', 'tissue_class'], as_index=False)
+                   .agg(correlation=('correlation', 'median'),
+                        p_value_adj=('p_value_adj', 'median')))
 
     r_pivot = pair_tissue.pivot_table(
         index=['kinase', 'substrate_gene'], columns='tissue_class',
