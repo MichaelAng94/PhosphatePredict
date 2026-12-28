@@ -14,9 +14,13 @@ aging_analysis_step3_comprehensive.py - 衰老相关激酶-底物综合评分（
 输出（均在 aging_analysis/step3_results/）:
   kinase_substrate_aging_scores.csv   对级全量评分（含各组 r_prod/sig 明细列）
   high_confidence_aging_pairs.csv      高信心对（组织级门槛，排除自磷酸化）
+  high_confidence_strict.csv           严格高信心（核心层+中间层，至少3组支持）
+  high_confidence_candidate_pool.csv   长尾候选池（仅2组支持）
   all_autophos_pairs.csv              自磷酸化对（kinase==substrate，全量）
   anchor_calibration.csv               p53 底物对（底物∈p53 靶集宽口径）
   aging_core_pairs.csv                 衰老核心基因集交集对（排除自磷酸化）
+  conflict_pairs.csv                   组织代表方向不一致的非自磷酸化对
+  gtex_check.csv                       高信心对的 GTEx 独立共表达证据
   step3_report.md                      计数与指标摘要
   logs/step3_*.log                     运行日志
 
@@ -30,6 +34,7 @@ aging_analysis_step3_comprehensive.py - 衰老相关激酶-底物综合评分（
 
 import logging
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -37,10 +42,15 @@ import numpy as np
 import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+from data_prep.kinase_names import KinaseNamer
+
 PRED_FILE = PROJECT_ROOT / 'prediction/kinase_substrate_predictions.csv'
 MAPPING_FILE = PROJECT_ROOT / 'origin_data/mapping_epsd_to_gene.csv'
 GEO_DATA_DIR = PROJECT_ROOT / 'aging_analysis/geo/data'
 IDS_FILE = PROJECT_ROOT / 'aging_analysis/geo/geo_priority_ids.txt'
+GTEX_FILE = PROJECT_ROOT / 'aging_analysis/gtex/gtex_correlation_results.csv'
 RESULT_DIR = PROJECT_ROOT / 'aging_analysis/step3_results'
 LOG_DIR = RESULT_DIR / 'logs'
 
@@ -63,6 +73,21 @@ TISSUE_OF_DATASET = {
     'GSE141255': 'intestine', 'GSE182338': 'breast', 'GSE136344': 'muscle',
     'GSE38718': 'muscle', 'GSE1428': 'muscle', 'GSE674': 'muscle',
     'GSE28422': 'muscle', 'GSE96749': 'kidney', 'GSE96750': 'kidney',
+}
+
+# GTEx 组织（tissueSiteDetailId）→ step3 组织类；Brain_ 前缀全部映射 brain
+GTEX_TISSUE_MAP = {
+    'Muscle_Skeletal': 'muscle',
+    'Whole_Blood': 'blood',
+    'Cells_EBV-transformed_lymphocytes': 'blood',
+    'Skin_Not_Sun_Exposed_Suprapubic': 'skin',
+    'Skin_Sun_Exposed_Lower_leg': 'skin',
+    'Liver': 'liver',
+    'Small_Intestine_Terminal_Ileum': 'intestine',
+    'Colon_Sigmoid': 'intestine',
+    'Colon_Transverse': 'intestine',
+    'Breast_Mammary_Tissue': 'breast',
+    'Kidney_Cortex': 'kidney',
 }
 
 # p53 调节激酶 → 肝脏衰老 p53 靶底物（step2 结果解读）：已知激酶-底物锚点
@@ -171,7 +196,83 @@ def score_pairs(pred_df, epsd_to_gene, groups):
     return score_df
 
 
-def write_outputs(score_df):
+def attach_gtex_evidence(high_conf, epsd_to_gene, namer):
+    """GTEx 共表达校验层（§7.1）：为高信心对补 GTEx 正常组织 r/p 证据列。
+
+    独立证据列，不并入 total_score。GTEx 行为预测对×位点×30 组织展开，
+    接入时统一为 激酶-底物基因-组织类 单元（r 为基因级，去重即唯一）。
+    追加报告节行；GTEX_FILE 缺失时返回 None，主流程照常。
+    """
+    if not GTEX_FILE.exists():
+        logging.warning("GTEx 校验输入缺失，跳过: %s", GTEX_FILE)
+        return None
+    gtex = pd.read_csv(GTEX_FILE)
+    n_rows = len(gtex)
+    gtex['tissue_class'] = gtex['tissue'].map(
+        lambda t: 'brain' if str(t).startswith('Brain_') else GTEX_TISSUE_MAP.get(t))
+    n_unmapped = int(gtex['tissue_class'].isna().sum())
+    gtex = gtex.dropna(subset=['tissue_class'])
+    gtex['substrate_gene'] = gtex['substrate_epsd'].map(epsd_to_gene)
+    pair_tissue = gtex.dropna(subset=['substrate_gene']).drop_duplicates(
+        subset=['kinase', 'substrate_gene', 'tissue_class'])
+
+    r_pivot = pair_tissue.pivot_table(
+        index=['kinase', 'substrate_gene'], columns='tissue_class',
+        values='correlation', aggfunc='first')
+    p_pivot = pair_tissue.pivot_table(
+        index=['kinase', 'substrate_gene'], columns='tissue_class',
+        values='p_value_adj', aggfunc='first')
+    r_pivot.columns = [f'gtex_r::{c}' for c in r_pivot.columns]
+    p_pivot.columns = [f'gtex_p::{c}' for c in p_pivot.columns]
+    logging.info("GTEx: %d 行 → 组织类映射 %d（未映射 %d）→ 激酶-基因-组织单元 %d（对 %d）",
+                 n_rows, n_rows - n_unmapped, n_unmapped,
+                 len(pair_tissue), len(r_pivot))
+
+    out = high_conf.copy()
+    kmap = {k: namer.canonical(k) for k in out['kinase'].unique()}
+    n_alias = sum(1 for k, v in kmap.items() if v != k)
+    out['kinase_c'] = out['kinase'].map(kmap)
+    out = out.merge(r_pivot.join(p_pivot),
+                    left_on=['kinase_c', 'substrate_gene'],
+                    right_index=True, how='left')
+
+    r_cols = [c for c in out.columns if c.startswith('gtex_r::')]
+    out['n_gtex_tissue'] = out[r_cols].notna().sum(axis=1)
+    out['gtex_r_median'] = out[r_cols].median(axis=1)
+    ds_of = {c: c.split('::', 1)[1].split('|', 1)[0]
+             for c in out.columns if c.startswith('r_prod::')}
+    geo_cols = list(ds_of)
+    def _overlap(row):
+        geo = {TISSUE_OF_DATASET[ds_of[c]] for c in geo_cols if pd.notna(row[c])}
+        gtex = {c.split('::', 1)[1] for c in r_cols if pd.notna(row[c])}
+        return len(geo & gtex)
+    out['n_geo_gtex_overlap'] = out.apply(_overlap, axis=1)
+    keep = ['kinase', 'site', 'substrate_gene', 'probability',
+            'n_supported_tissue', 'consistency_tissue', 'total_score',
+            'n_gtex_tissue', 'gtex_r_median', 'n_geo_gtex_overlap'] \
+        + r_cols + list(p_pivot.columns)
+    out[keep].sort_values('total_score', ascending=False).to_csv(
+        RESULT_DIR / 'gtex_check.csv', index=False)
+
+    n_pair = len(out)
+    n_hit = int((out['n_gtex_tissue'] > 0).sum())
+    n_ov = int((out['n_geo_gtex_overlap'] > 0).sum())
+    rvals = out[r_cols].stack()
+    lines = [
+        "",
+        "## GTEx 共表达校验（§7.1，独立证据列）",
+        "",
+        f"- 输入行: {n_rows}（组织类映射 {n_rows - n_unmapped}，未映射 {n_unmapped}）",
+        f"- 高信心对 {n_pair} 中 GTEx 有 r 值: {n_hit}（{n_hit / n_pair:.1%}）",
+        f"- GEO 证据组织与 GTEx 有值组织存在交集的对: {n_ov}（{n_ov / n_pair:.1%}）",
+        f"- GTEx r 分布: 中位 {rvals.median():.3f}，正值占比 {float((rvals > 0).mean()):.1%}",
+        f"- 激酶名对齐: 规范化 {n_alias} 个别名；明细见 gtex_check.csv",
+        "",
+    ]
+    return lines
+
+
+def write_outputs(score_df, epsd_to_gene, namer):
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
     score_df.sort_values('total_score', ascending=False).to_csv(
         RESULT_DIR / 'kinase_substrate_aging_scores.csv', index=False)
@@ -180,8 +281,24 @@ def write_outputs(score_df):
     self_df = score_df[score_df['is_self']]
     high_conf = cross[(cross['n_supported_tissue'] >= HIGH_CONF_MIN_TISSUES)
                       & (cross['consistency_tissue'] >= HIGH_CONF_MIN_CONSISTENCY)]
+    strict_conf = high_conf[high_conf['n_supported'] >= 3]
+    candidate_pool = high_conf[high_conf['n_supported'] < 3]
+    conflicts = cross[(cross['n_supported_tissue'] >= HIGH_CONF_MIN_TISSUES)
+                      & (cross['n_conflict'] > 0)
+                      & (cross['consistency_tissue'] < 1)]
+    gtex_lines = attach_gtex_evidence(high_conf, epsd_to_gene, namer)
     high_conf.sort_values('total_score', ascending=False).to_csv(
         RESULT_DIR / 'high_confidence_aging_pairs.csv', index=False)
+    strict_conf.sort_values(
+        ['n_supported_tissue', 'n_conflict', 'n_supported', 'total_score'],
+        ascending=[False, True, False, False],
+    ).to_csv(RESULT_DIR / 'high_confidence_strict.csv', index=False)
+    candidate_pool.sort_values('total_score', ascending=False).to_csv(
+        RESULT_DIR / 'high_confidence_candidate_pool.csv', index=False)
+    conflicts.sort_values(
+        ['n_supported_tissue', 'n_conflict', 'n_supported', 'total_score'],
+        ascending=[False, False, False, False],
+    ).to_csv(RESULT_DIR / 'conflict_pairs.csv', index=False)
     self_df.sort_values('total_score', ascending=False).to_csv(
         RESULT_DIR / 'all_autophos_pairs.csv', index=False)
 
@@ -215,6 +332,8 @@ def write_outputs(score_df):
         f"- supported（≥1 组双显著）: {n_sup1}",
         f"- 自磷酸化对（kinase==substrate）: {n_self}，其中 supported≥1: {n_self_sup}；已隔离至 all_autophos_pairs.csv",
         f"- 高信心对（n_supported_tissue≥{HIGH_CONF_MIN_TISSUES} 且 consistency_tissue≥{HIGH_CONF_MIN_CONSISTENCY}，排除自磷酸化）: {n_hc}",
+        f"- 严格高信心（核心+中间层，n_supported≥3）: {len(strict_conf)}；长尾候选池（仅2组支持）: {len(candidate_pool)}",
+        f"- 组织方向冲突对（≥2组织、n_conflict>0且consistency_tissue<1）: {len(conflicts)}；见 conflict_pairs.csv",
         f"- 自磷酸化达到组织门槛（n_supported_tissue≥{HIGH_CONF_MIN_TISSUES}）: {n_self_hc}",
         f"- 组数: {n_groups}（数据集 {len(ds_names)} 个: {', '.join(ds_names)}）",
         f"- p53 底物对（底物∈p53 靶集，宽口径）: {n_anchor_sub}，其中 supported≥1: {n_anchor_sup}",
@@ -237,6 +356,8 @@ def write_outputs(score_df):
             "",
             anchor_top.to_string(index=False),
         ])
+    if gtex_lines:
+        lines.extend(gtex_lines)
     (RESULT_DIR / 'step3_report.md').write_text('\n'.join(lines), encoding='utf-8')
     logging.info("评分对 %d，高信心(跨基因+组织级) %d，自磷酸化组织级达标 %d，p53 底物对 %d（supported %d）",
                  n_total, n_hc, n_self_hc, n_anchor_sub, n_anchor_sup)
@@ -266,7 +387,8 @@ def main():
 
     groups = load_step2_results()
     score_df = score_pairs(pred_df, epsd_to_gene, groups)
-    write_outputs(score_df)
+    namer = KinaseNamer.load()
+    write_outputs(score_df, epsd_to_gene, namer)
     logging.info("Step3 完成")
 
 

@@ -3,7 +3,7 @@
 > 对象：`aging_analysis/aging_analysis_step3_comprehensive.py`（2026-12-25 由 `aging_analysis/geo/aging_comprehensive_analysis.py` 移入并改名；原 1333 行试点版从未跑通）。
 > 目标：把模型预测（376 激酶 × 11,826 位点）与 step2 的 19 个 GEO 衰老数据集基因~年龄相关性结果整合，为每个激酶-底物对打分，输出高信心「衰老相关激酶-底物对」。
 > 上游：step2 `aging_analysis/geo/data/{GSE}_age_correlation.csv`（19 个数据集全基因级，结果解读见 `docs/geo_step2_修正计划.md` §1）。
-> 状态：2026-12-26 三轮全量运行完成，三处组织映射修正已生效；最终高信心名单 727 条，结果见 §6.6。
+> 状态：2026-12-26 三轮全量运行完成，最终高信心名单 727 条（§6.6/§6.7）；2026-12-28 完成 §7.1 GTEx 校验层、§7.2 关系级文献复核与 §7.3 分层/冲突输出，代码与文档均已改完，新增输出待 WSL 重跑验证；§7.4 维持暂缓。
 
 ## 1. 当前状态
 
@@ -13,7 +13,7 @@
 - 输入（写死）：`prediction/kinase_substrate_predictions.csv`（probability ≥ 0.5）、`origin_data/mapping_epsd_to_gene.csv`、`aging_analysis/geo/data/{GSE}_age_correlation.csv` × 白名单（`geo_priority_ids.txt`，排除 GSE61260——列序假设未定论，step2 §2）。
 - 评分口径：按 `数据集|tissue` 组（清单 19 个数据集，排除 GSE61260 后 18 个 → 21 组）逐组计算 `r_prod = r_kinase × r_substrate`（两者在该组都 FDR<0.05 才计入，r 缺失（NaN）不计），对级汇总 `n_supported`（计入组数）、`n_conflict`（反向组数）、`consistency`（同向占比）、`mean_r_prod`；总分 `W_MAG × tanh(Σ|r_prod|) + W_SUP × n_supported + W_CON × consistency`（1.0 / 0.5 / 1.0）。
 - 高信心：非自磷酸化，且 `n_supported_tissue ≥ 2`、`consistency_tissue ≥ 0.7`；自磷酸化单独输出。
-- 输出（`aging_analysis/step3_results/`）：`kinase_substrate_aging_scores.csv`（全量，含每组 `r_prod::`/`sig::` 明细列）、`high_confidence_aging_pairs.csv`、`all_autophos_pairs.csv`、`anchor_calibration.csv`（底物属于 p53 靶集的宽口径结果）、`aging_core_pairs.csv`（23 个 ≥6 数据集一致基因的交集对）、`step3_report.md`（计数与指标摘要 + Top 20 表）。
+- 输出（`aging_analysis/step3_results/`）：`kinase_substrate_aging_scores.csv`（全量，含每组 `r_prod::`/`sig::` 明细列）、`high_confidence_aging_pairs.csv`（727 条）、`high_confidence_strict.csv`、`high_confidence_candidate_pool.csv`、`all_autophos_pairs.csv`、`anchor_calibration.csv`（底物属于 p53 靶集的宽口径结果）、`aging_core_pairs.csv`（23 个 ≥6 数据集一致基因的交集对）、`conflict_pairs.csv`、`gtex_check.csv`、`step3_report.md`（计数与指标摘要 + Top 20 表）。后四项分层/校验输出由 §7.1/§7.3 新增，尚未在 WSL 运行产出。
 - 日志：控制台 + `step3_results/logs/step3_*.log` 双写，本地保留。
 
 ## 2. 重写记录（2026-12-25，已完成首轮全量运行）
@@ -160,11 +160,86 @@ step2 结果将 GSE28422 标为 `Vastus lateralis muscle`，但脚本 `TISSUE_OF
 - **PDK2–PDHA1 S232/S293/S300 退出高信心**：修正后 3 组支持全部属于肌肉，`n_supported_tissue=1`，不再满足跨组织门槛。
 - **MARK1–MAPT** 7 个位点仍保留（3 组、2 组织、零冲突）；RPS6KA5–CDKN1A 与 CAMK2G–PLEC 仍因组织一致性 2/3 被排除。
 
-当前最稳健的候选仍是 **LATS2–CDKN1A** 与 **RPS6KA5–HMGN1**，其次是 **MARK1–MAPT**。这些均为“模型预测 + GEO 表达相关证据”，不是实验验证或因果证明。
+当前最稳健的候选仍是 **LATS2–CDKN1A** 与 **RPS6KA5–HMGN1**，其次是 **MARK1–MAPT**。这些均为"模型预测 + GEO 表达相关证据"，不是实验验证或因果证明。
 
-## 7. 后续（按序）
+### 6.7 三轮名单的分层结构与核心层（2026-12-26 深度分析）
 
-1. 【已完成，12-26】三处组织映射修正及 WSL 三轮重跑完成，最终名单为 727 条；后续分析以 `step3_20261226_200043.log` 对应输出为准。
-2. 对 §6.6 的优先关系做关系级汇总和文献复核，避免多位点重复占用候选名额。
-3. 【已核实，12-26；仍维持排除】本地未下载 `GSE61260_RAW.tar`。NCBI `filelist.txt` 确认远端压缩包为 **582,041,600 B（约 555 MiB）**，含 134 个带 GSM 编号的原始 `CEL.gz`；SOFT 元数据注明表达值为 **Bioconductor `oligo` 的 log2 RMA 基因级结果**。这些原始文件名虽能提供 GSM 映射，但不能证明标准化矩阵 `Sample1…134` 的列序就是 GSM 顺序，因此 `EXCLUDED_DATASETS={'GSE61260'}` 暂不解除，第三轮结果未纳入该数据集。若要定论，需完整下载 RAW，对 134 个 CEL 按作者方法整体做 RMA，再按 GSM 与标准化矩阵逐列数值比对；仅下载压缩包或抽取单个 CEL 直接比较不足以验证。远端清单：`https://ftp.ncbi.nlm.nih.gov/geo/series/GSE61nnn/GSE61260/suppl/filelist.txt`。
-4. 【数据已具备，尚未接入】GTEx 机器可读结果已存在于 `aging_analysis/gtex/gtex_correlation_results.csv`：2026-12-22 全量运行生成 **2,021,054 行 × 12 列**，覆盖 30 个组织、74,942 个进入表达匹配的预测对，其中组织内 BH-FDR<0.05 共 1,384,016 行；日志为 `aging_analysis/gtex/logs/aging_step1_gtex_20261222_144128.log`。因此不再是“等待补齐数据”，但当前三轮评分**未使用 GTEx**。该文件衡量的是组织内激酶–底物表达共相关，不是表达~年龄相关；若接入，应作为独立共表达证据，先按激酶–底物基因–组织去重（同一位点展开会重复相同相关系数），再单独定义权重，不能直接并入 GEO 的 `r_prod`。默认输入仍为预测 Top 100000 和按文件名排序的前 30 个组织，并非全量预测与全部 GTEx 组织。
+727 条应按三层读，不宜平铺：
+
+| 层 | 定义 | 行数 | 说明 |
+|---|---|---:|---|
+| **核心层** | `n_supported_tissue ≥ 3` | 22 行 / **13 个唯一关系** | 全部零冲突、组织一致性 1.0 |
+| 中间层 | 2 组织 + ≥3 组 | 约 60 行 | 多为 blood+brain |
+| 长尾层 | 2 组织 + 仅 2 组 | 约 660 行 | 其中 455 行只靠 GSE65219+GSE71620 两个数据集；跨组织为真但每个组织单数据集无复现，定位为候选池 |
+
+组织组合构成：blood+brain 524、brain+muscle 135、blood+muscle 46、blood+brain+muscle 22。brain 侧只有 GSE71620 一个数据集，blood+brain 组合的脑侧永远无复现；若未来按 step2 计划 §5 候选清单补充脑数据集，该批次成色会重估。
+
+核心层 13 个关系（22 个位点行）：
+
+| 关系 | 位点 | probability | 组/组织 | total_score |
+|---|---|---:|---:|---:|
+| LATS2–CDKN1A | S146 | 0.630 | 4/3 | 3.691 |
+| RPS6KA5–HMGN1 | S7/S21/S25 | 0.934–0.955 | 4/3 | 3.630 |
+| MAPK1–SMAD1 | S187/S195/S206/S214 | 0.777–0.998 | 3/3 | 3.035 |
+| MAPK1–CREM | S293 | 0.715 | 3/3 | 3.044 |
+| RPS6KA5–FOXO1 | T24 | 0.535 | 3/3 | 2.992 |
+| CDK5–AKIRIN2 | S18/S21 | 0.514–0.522 | 3/3 | 2.932 |
+| STK25–CCM2 | S384 | 0.998 | 3/3 | 2.907 |
+| MTOR–PSME3 | S247 | 0.630 | 3/3 | 2.905 |
+| ROCK1–VIM | S39/S72/S73 | 0.816–0.993 | 3/3 | 2.893 |
+| MAPK1–PLA2G4A | S505 | 0.879 | 3/3 | 2.874 |
+| MAP2K1–SNCA | S87 | 0.623 | 3/3 | 2.864 |
+| PRKCZ–ADARB1 | S211/S216 | 0.999 | 3/3 | 2.849 |
+| LATS2–AMOTL2 | S159 | 0.999 | 3/3 | 2.836 |
+
+注：LRRK2–PTS（4 组/2 组织但 2 冲突、一致 0.5）按组织口径在核心层之外；STK25–YWHAZ 5 组 4 冲突、一致 0.2，反向证据占优，应作为"衰老中调控翻转"另案观察，不入正向名单。
+
+三轮清除的假跨组织证据以 PDK2–PDHA1 为例证：其二轮 3 组支持（GSE25941 + GSE38718 + GSE28422）在错误映射下伪装成 2 组织（38718 误标脑），修正后 1 组织被正确清除——这是组织映射修正生效的直接验证。同理被清除/降级的还有 RPS6KA5–CDKN1A（组织一致 2/3，PBMC 组 −0.218 反向）与 CAMK2G–PLEC（2/3）。
+
+**LATS2–CDKN1A S146 是全表唯一"三重认证"关系**：3 组织零冲突 ∩ p53 底物宽口径 ∩ 衰老核心基因集，同时是核心交集高信心 8 行中唯一的 3 组织关系（其余 TGFBR1–TGFBR3、YES1–LPP、FGR–LPP 均 2 组织）。若最终只报一个预测结果，为 LATS2 → CDKN1A S146（Hippo 激酶 → p21）。
+
+关系级激酶分布头名（CDK6 23 底物、CSNK2A2 22、CDK5 21、PRKACA 18）的证据组织几乎全为 blood+brain——反映"激酶与底物在两大高表达数据集中共表达"，非衰老特异证据，解读时不作为发现。
+
+## 7. 待办计划（2026-12-26 定稿，按优先级）
+
+三轮重跑已完成、727 定稿名单已产出（§6.6/§6.7）。7.1–7.3 已于 2026-12-28 实施完毕（代码与文档均已改完，未运行 step3）；7.4 维持暂缓。新增输出文件待 WSL 重跑后回填验证。
+
+### 7.1 GTEx 共表达校验层（数据已具备，优先做）
+
+目的：对定稿名单（尤其核心层 13 关系）做正交证据校验——GEO 说"这对的激酶/底物表达随年龄同向变化"，GTEx 回答"这对在正常组织里是否本来就共表达"。两者语义不同，**只做独立证据列，不并入 total_score**。
+
+已具备（12-26 核实，`aging_analysis/gtex/gtex_correlation_results.csv`，WSL）：
+- 2,021,054 行 × 12 列（kinase, substrate_epsd, position, probability, tissue, kinase_gencode, substrate_gencode, correlation, p_value, p_value_adj, significant, n_samples），30 组织 × 74,942 对；由 step1 于 12-22 从预测 Top 100,000 生成（覆盖全部 prob≥0.5 输入空间）。
+- 需要注意的接入细节：
+  1. **激酶名空间**：step1 过了 `KinaseNamer.canonical()`（376→375，STLK3 无命中），与 step3 直接使用的预测列名可能有少量不一致，join 前需做名字对齐；
+  2. **位点行重复**：同一位点在不同预测对之间共享基因级相关系数，接入时按 激酶-底物基因-组织 去重，避免多位点重复计数；
+  3. **significant 语义弱**：组织内 FDR<0.05 达 68.5%（1,384,016/2,021,054），正常组织共表达本来就普遍——只用连续 r 值做校验，不设二值门槛；
+  4. **组织对接**：GTEx 30 个组织名（如 Brain_Cortex、Muscle_Skeletal、Cells_EBV-transformed_lymphocytes）需映射到 step3 的 7 类组织口径，对上"高信心对在对应组织是否共表达"；
+  5. **覆盖范围**：step1 仅取预测 Top 100,000 与按文件名排序的前 30 个组织，非全量；核心层 13 关系应全部在覆盖内（位点均 prob≥0.5）。
+
+实施方案：step3 增加独立校验函数——输入定稿名单 + GTEx 结果文件，输出每对的对应组织 GTEx r/p 补列与 `gtex_check` 报告文件；不动评分。
+
+- **12-28 已实施**：`aging_analysis_step3_comprehensive.py` 新增 `attach_gtex_evidence()` 并接入 `write_outputs`/`main`（`KinaseNamer.load()` 对齐激酶名）。五个接入细节的处理：激酶名经 canonical 规范化后 join（别名数写日志）；GTEx 行按 激酶-底物基因-组织类 去重（位点/多位点行合一）；只用连续 r 值（significant 不设门槛，p_adj 作为补充列）；GTEx 组织映射到 step3 组织类（Brain_ 前缀→brain，Whole_Blood/EBV 淋巴母细胞→blood，肌肉/皮肤/肝/结肠+回肠/乳腺/肾皮质→对应类，映射外组织行丢弃并计数）；输出 `step3_results/gtex_check.csv`（高信心对 + `gtex_r::<组织>`/`gtex_p::<组织>` + `n_gtex_tissue`/`gtex_r_median`/`n_geo_gtex_overlap`），`step3_report.md` 追加"GTEx 共表达校验"节（输入行/映射覆盖/高信心对命中率/r 分布/别名数），GTEX_FILE 缺失时告警跳过。评分与既有输出文件未动。
+
+### 7.2 关系级汇总与文献复核（2026-12-28 已完成，不改代码）
+
+- 核心层经结果表重算为 **22 行、13 个关系**，旧文“14 个关系”为计数错误，已全部修正。
+- 已输出 `docs/geo_step3_核心关系文献复核.md`：逐关系列出位点、probability、blood/brain/muscle 的数据集与 r_prod、GTEx 待回填列、文献等级和原始来源。
+- 文献分层：**A 类 4 个**（LATS2–CDKN1A、MAPK1–SMAD1、MAPK1–PLA2G4A、LATS2–AMOTL2）；**B 类 3 个**（RPS6KA5–HMGN1、STK25–CCM2、ROCK1–VIM）；其余 6 个未找到可信直接证据。
+- LATS2–CDKN1A S146 有 UV 条件下 LATS2 直接磷酸化的精确文献（PMID 23886938），仍是最强主结果；但已知文献命中不等于衰老语境验证。
+- 当前工作区尚无 7.1 的 `gtex_check.csv`，关系表 GTEx r 列待 WSL 运行后回填，不使用 GEO 值代替。
+
+### 7.3 评分口径遗留问题（2026-12-28 实施方案并已实施）
+
+1. **保留完整名单，另拆证据层**：`high_confidence_aging_pairs.csv` 保持原完整口径和总分排序，避免破坏兼容；新增 `high_confidence_strict.csv`（高信心且 `n_supported≥3`，即核心层+中间层）与 `high_confidence_candidate_pool.csv`（高信心但仅 2 组支持的长尾层），报告分别计数。
+2. **total_score 不改公式**：继续按组计分，保持三轮结果可比；严格名单另按 `n_supported_tissue` 降序、`n_conflict` 升序、`n_supported` 降序、`total_score` 降序排列，让证据广度优先于分数，不把新权重混入现有结果。
+3. **新增组织方向冲突表**：输出 `conflict_pairs.csv`，纳入非自磷酸化、`n_supported_tissue≥2`、`n_conflict>0` 且 `consistency_tissue<1` 的对；该表包含组织代表方向不一致者，即使部分仍通过高信心门槛也保留在冲突表中。按组织数、冲突数、组支持数和总分排序，报告写数量。
+
+以上只新增分层与冲突输出，不修改既有评分、门槛、GTEx 校验或三轮全量文件口径。
+
+- **12-28 已实施**：`write_outputs()` 新增 `strict_conf`（`n_supported≥3`）、`candidate_pool`（仅 2 组）、`conflicts`（`n_supported_tissue≥2` 且 `n_conflict>0` 且 `consistency_tissue<1`）三个子集及对应 CSV；`high_confidence_aging_pairs.csv` 口径与排序不变。报告新增严格名单、候选池、冲突表三行计数；docstring 输出清单同步更新。`py_compile` 通过，未运行 step3，三份新名单的实际条数待 WSL 重跑后回填。
+
+### 7.4 暂缓项（维持现状）
+
+- **GSE61260 维持排除**：12-26 已核实远端 RAW.tar（582,041,600 B，134 个 CEL）；原始文件名虽提供 GSM 映射，但标准化矩阵列序仍无法据此证明，定论需完整下载 + 按作者方法（oligo RMA）重算逐列比对，成本高收益低，暂不做。
+- **补充脑数据集**：step2 计划 §5 候选清单中的 GSE33000/GSE15745 等脑系列若未来加入 step2，blood+brain 组合（524 对）的脑侧将有复现来源；属于 step2 扩展，不阻塞 step3 当前结论。
