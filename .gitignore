@@ -18,3 +18,5 @@ aging_analysis/gtex/data/gtex_expression_matrix.csv
 aging_analysis/geo/data/GSE65219_family.soft.gz
 aging_analysis/gtex/gtex_correlation_results_extra.csv
 aging_analysis/gtex/data/extra/
+aging_analysis/sennet_data/
+aging_analysis/step4_results/sennet_pair_coexpression.csv

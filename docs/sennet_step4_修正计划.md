@@ -3,7 +3,7 @@
 > 对象：`aging_analysis/aging_analysis_step4_sennet_analysis.py`（待建）及 `aging_analysis/aging_analysis_step4_sennet_prepare.py`（待建）。
 > 目标：用 SenNet 人源单核 RNA-seq 独立评估模型预测的激酶–底物关系——表达覆盖、供体级共表达一致性、预测概率与关系支持度的对应关系。不并入 step3 评分，不重跑 step1–3。
 > 上游：`prediction/kinase_substrate_predictions.csv`、`origin_data/mapping_epsd_to_gene.csv`、`aging_analysis/step3_results/{high_confidence_aging_pairs,high_confidence_strict}.csv`（仅作对照名单）。
-> 状态：2026-12-29 数据可行性复核通过（肺单核 154/58/27 实测一致，见 §1 复核记录）；分析代码未生成。
+> 状态：2026-12-29 已实施并跑完主分析（人源肺单核 27 个成人供体），结果见 §9；细胞类型层（P4）未做。
 
 ## 1. 数据可行性（2026-12-28 核实）
 
@@ -131,3 +131,35 @@
 - **注释字段**：`secondary_analysis.h5ad` 的细胞类型列名未核实，读取时探测常见列名（`cell_type`、`celltype`、`annotation`），探测失败只跳过细胞类型层，不影响供体级主分析。
 - **供体年龄**：0–90 岁跨度大，主分析限成人 27 个供体；全年龄结果仅作补充。
 - **不做的事**：不并入 step3 分数、不修改 step1–3 任何文件、不重跑 step3；KSEA 仍是独立任务，不在本步实现。
+
+## 9. 实施记录与结果（2026-12-29）
+
+### 9.1 落地脚本
+
+| 文件 | 状态 | 说明 |
+|---|---|---|
+| `aging_analysis/sennet_fetch.py` | 新建 | 队列构建（202 条人源肺 Salmon → 单核 154 / 供体 58 / 成人 27）+ h5ad 下载（断点续传、本地日志）；未改动 `download_sennet_snRNAseq.py` |
+| `aging_analysis/aging_analysis_step4_sennet_prepare.py` | 新建 | h5py 直读 h5ad → 供体级伪 bulk（CPM）；环境无 anndata，未安装新依赖 |
+| `aging_analysis/aging_analysis_step4_sennet_analysis.py` | 新建 | 覆盖、供体级共表达、概率一致性、step3 补列、报告 |
+
+### 9.2 与原计划的偏差（均为实施中发现的真实问题）
+
+1. **不依赖 anndata**：用 h5py 读 `X`（CSR/CSC 两种编码）、`var`、`obs`，避免新增依赖。
+2. **两种 var 布局**：一批数据集 `var/_index` 为带版本号 ENSG、`var/hugo_symbol` 为 categorical codes；另一批 `var` 索引属性指向 `ensembl_id`、`hugo` 存在 `categories/codes` 子组。两种都需解析。
+3. **基因符号必须跨数据集补全**：首批直接取 `hugo_symbol` 时大量为缺失（-1），导致 60 条 step3 严格对只有 28 条可评估；改为先扫全部数据集的 ENSG→symbol 建全局映射，再解析，60 条全部可评估，基因数 63,559。
+4. **新增混杂校正**：原始供体级共表达受文库深度与供体年龄强烈驱动，补充"对 log(总计数) 与年龄回归后的残差"一列（`r_adj` / `support_adj`），否则支持率会被系统性高估。
+
+### 9.3 结果（`aging_analysis/step4_results/`）
+
+- 队列：27 份成人肺单核 `expr.h5ad`（21–90 岁，中位 70），细胞数中位 12,994；单供体仅取 1 个数据集。
+- 表达覆盖：63,559 个基因，≥90% 供体检出 17,777、≥50% 31,529；预测样本中 26.4% 的行因 EPSD 缺 gene_symbol 无法映射基因。
+- 共表达：prob≥0.5 的 38,818 对支持率 **71.3%**、反向 0.8%、r 中位 0.650；**扣除深度与年龄后支持率降到 5.0%、r 中位 0.366**——原始高支持率主要来自技术/年龄混杂。
+- 概率一致性：Spearman(probability, |r|) = **0.031**（校正后 0.026），最高箱 0.744 / 最低箱 0.664；模型分数在肺单核上几乎不携带表达层排序信息。
+- 文献等级对照：A/B 类 7 个关系 r 中位 0.782（校正 0.197）、D 类 6 个 0.595（校正 −0.111）；13 个核心关系中 10 个 r>0.5 且 FDR 显著，RPS6KA5–HMGN1（0.260）、PRKCZ–ADARB1（0.071）、MAP2K1–SNCA（0.214）不成立。
+- 产物：`sennet_cohort.csv`、`sennet_gene_coverage.csv`、`sennet_pair_coexpression.csv`（56 MB，已 gitignore）、`sennet_prediction_calibration.csv`、`sennet_relation_summary.csv`、`sennet_step3_check.csv`（60/60 有 SenNet r）、`step4_report.md`、`logs/`；h5ad 缓存 9 GB 在 `sennet_data/`（已 gitignore）。
+
+### 9.4 未做与后续
+
+- **细胞类型层（P4）未做**：需再下 27 份 `secondary_analysis.h5ad`（约 2 GB）并探测 obs 细胞类型列，属可选增量。
+- 单供体多数据集（同一供体 2–3 个区域）未合并，仍按"每供体 1 个数据集"，与计划一致。
+- KSEA 仍为独立任务（`docs/ksea_analysis_修正计划.md`），未在本步实现。
