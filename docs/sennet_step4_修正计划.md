@@ -3,7 +3,7 @@
 > 对象：`aging_analysis/aging_analysis_step4_sennet_analysis.py`（待建）及 `aging_analysis/aging_analysis_step4_sennet_prepare.py`（待建）。
 > 目标：用 SenNet 人源单核 RNA-seq 独立评估模型预测的激酶–底物关系——表达覆盖、供体级共表达一致性、预测概率与关系支持度的对应关系。不并入 step3 评分，不重跑 step1–3。
 > 上游：`prediction/kinase_substrate_predictions.csv`、`origin_data/mapping_epsd_to_gene.csv`、`aging_analysis/step3_results/{high_confidence_aging_pairs,high_confidence_strict}.csv`（仅作对照名单）。
-> 状态：2026-12-28 数据可行性已核实（§1），分析代码未生成。
+> 状态：2026-12-29 数据可行性复核通过（肺单核 154/58/27 实测一致，见 §1 复核记录）；分析代码未生成。
 
 ## 1. 数据可行性（2026-12-28 核实）
 
@@ -40,7 +40,13 @@
 | 供体年龄 | `sources[0].mapped_metadata.age.value[0]`；供体 ID 用 `sources[0].uuid` |
 | 批量聚合 | `POST https://search.api.sennetconsortium.org/entities/search`，term 查询与聚合必须用 `.keyword` 子字段，否则 400 |
 
-注意：`param-search` 命中多时返回 303 需跟随 `Location`，无结果返回 404，超时返回 504（要拆查询）；单次返回上限 500 条，不能当全库总数。
+注意：`param-search` 命中多时返回 303，重定向目标在**响应体**（预签名 S3 URL），实测 Location 头为空，跟随体中 URL 直接 GET；无结果返回 404，超时返回 504（要拆查询）；单次返回上限 500 条，不能当全库总数。
+
+**2026-12-29 复核实测**：
+
+- Lung 查询实返 266 条：Human 202、上游 `assay_input_entity = single nucleus` 154、其余 48 条为 single cell / bulk；供体 58、成人 27、≥60 岁 17，与上表一致；154/154 均带 `secondary_analysis.h5ad`。
+- 示例数据集 `expr.h5ad` / `secondary_analysis.h5ad` HEAD 均 200（57.9 MB / 74.6 MB）；实体回溯 `immediate_ancestors[0].uuid → /entities/{uuid} → metadata.assay_input_entity` 全程可用。
+- 上述即主队列（人源肺单核）的完整独立复核，§2/§4 可按此口径直接实施。
 
 **下载脚本维持原样**：`aging_analysis/download_sennet_snRNAseq.py` 不修改、不重命名、不迁移，下载职责仍留在该脚本内。它当前用的是不存在的 `/search?tissue=&assay_type=&species=`，只打印 Globus 信息、不落盘矩阵，且不区分原始与处理后类型——这是已知现状，step4 不依赖它产出矩阵：step4 直接从 `aging_analysis/sennet_data/` 读取已下载的 h5ad，缺文件时只打印候选 uuid 与资产 URL，由使用者自行下载放入。若后续要修该脚本，另立任务，不在本计划范围。
 

@@ -1,0 +1,11 @@
+2026-12-29 11:50:46 [INFO] 项目根目录: /mnt/d/PhosphatePredict
+2026-12-29 11:50:46 [INFO] 日志文件: /mnt/d/PhosphatePredict/aging_analysis/step3_results/logs/step3_20261229_115046.log
+2026-12-29 11:50:48 [INFO] 预测对: 52310（probability >= 0.50）
+2026-12-29 11:50:48 [INFO] EPSD → 基因映射: 2532 条
+2026-12-29 11:50:49 [INFO] step2 组: 21（数据集 18 个，白名单 18，排除 GSE61260）
+2026-12-29 11:50:49 [INFO] 可评分对: 39028
+2026-12-29 11:50:50 [INFO] 评分完成: 39028 对，supported(≥1 组): 17191
+2026-12-29 11:50:57 [INFO] GTEx 输入: gtex_correlation_results.csv, gtex_correlation_results_extra.csv
+2026-12-29 11:50:58 [INFO] GTEx: 3384666 行 → 组织类映射 1613744（未映射 1770922）→ 激酶-基因-组织单元 272681（对 35586）
+2026-12-29 11:50:58 [INFO] 评分对 39028，高信心(跨基因+组织级) 727，自磷酸化组织级达标 390，p53 底物对 77（supported 63）
+2026-12-29 11:50:58 [INFO] Step3 完成

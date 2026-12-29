@@ -1,0 +1,66 @@
+2026-12-29 11:28:17 [INFO] 日志文件: /mnt/d/PhosphatePredict/aging_analysis/gtex/logs/gtex_extra_20261229_112817.log
+2026-12-29 11:28:17 [INFO] 复用映射: 激酶 374，底物 4007
+2026-12-29 11:28:17 [INFO]   底物 ENSG 映射: 2593/4007
+2026-12-29 11:28:17 [INFO] 从预测结果构建激酶-底物对: /mnt/d/PhosphatePredict/prediction/kinase_substrate_predictions.csv
+2026-12-29 11:28:22 [INFO]   构建 100000 个对，跳过无效位点 0 行
+2026-12-29 11:28:22 [INFO] 需要提取 2684 个基因
+2026-12-29 11:28:22 [INFO] 从本地文件读取 GTEx 表达数据
+2026-12-29 11:28:22 [INFO]   数据目录: /mnt/d/PhosphatePredict/origin_data/expression_matrices/GTEx_Analysis_v11_eQTL_expression_matrices
+2026-12-29 11:28:22 [INFO]   目标基因数: 2684
+2026-12-29 11:28:22 [INFO]   目标基因样例: ['ENSG00000000938', 'ENSG00000001626', 'ENSG00000002016', 'ENSG00000002330', 'ENSG00000002822']
+2026-12-29 11:28:22 [INFO]   目标基因（去版本号）: ['ENSG00000000938', 'ENSG00000001626', 'ENSG00000002016', 'ENSG00000002330', 'ENSG00000002822', 'ENSG00000002834', 'ENSG00000003402', 'ENSG00000003436', 'ENSG00000004478', 'ENSG00000004487']
+2026-12-29 11:28:22 [INFO]   找到 50 个组织表达文件
+2026-12-29 11:28:22 [INFO]   按指定组织过滤后: 20 个
+2026-12-29 11:28:22 [INFO]   读取 Kidney_Cortex ...
+2026-12-29 11:28:22 [INFO]   读取 Liver ...
+2026-12-29 11:28:24 [INFO]   读取 Lung ...
+2026-12-29 11:28:30 [INFO]   读取 Minor_Salivary_Gland ...
+2026-12-29 11:28:32 [INFO]   读取 Muscle_Skeletal ...
+2026-12-29 11:28:37 [INFO]   读取 Nerve_Tibial ...
+2026-12-29 11:28:44 [INFO]   读取 Ovary ...
+2026-12-29 11:28:45 [INFO]   读取 Pancreas ...
+2026-12-29 11:28:48 [INFO]   读取 Pituitary ...
+2026-12-29 11:28:51 [INFO]   读取 Prostate ...
+2026-12-29 11:28:53 [INFO]   读取 Skin_Not_Sun_Exposed_Suprapubic ...
+2026-12-29 11:28:59 [INFO]   读取 Skin_Sun_Exposed_Lower_leg ...
+2026-12-29 11:29:05 [INFO]   读取 Small_Intestine_Terminal_Ileum ...
+2026-12-29 11:29:07 [INFO]   读取 Spleen ...
+2026-12-29 11:29:10 [INFO]   读取 Stomach ...
+2026-12-29 11:29:13 [INFO]   读取 Testis ...
+2026-12-29 11:29:18 [INFO]   读取 Thyroid ...
+2026-12-29 11:29:24 [INFO]   读取 Uterus ...
+2026-12-29 11:29:26 [INFO]   读取 Vagina ...
+2026-12-29 11:29:27 [INFO]   读取 Whole_Blood ...
+2026-12-29 11:29:33 [INFO]   合计匹配到 2585 个基因
+2026-12-29 11:29:33 [INFO]   匹配到的基因: ['ENSG00000000938', 'ENSG00000001626', 'ENSG00000002016', 'ENSG00000002330', 'ENSG00000002822', 'ENSG00000002834', 'ENSG00000003402', 'ENSG00000003436', 'ENSG00000004478', 'ENSG00000004487']
+2026-12-29 11:29:33 [INFO]   匹配到 49905 个基因-样本组合
+2026-12-29 11:31:30 [INFO]   原始数据已保存: /mnt/d/PhosphatePredict/aging_analysis/gtex/data/extra/gtex_expression_raw.csv (20582971 行)
+2026-12-29 11:32:00 [INFO]   表达矩阵已保存: /mnt/d/PhosphatePredict/aging_analysis/gtex/data/extra/gtex_expression_matrix.csv ((8280, 2585))
+2026-12-29 11:32:00 [INFO]   唯一基因数: 2585 / 2684 目标基因
+2026-12-29 11:32:01 [INFO] 计算表达相关性 (100000 个对)
+2026-12-29 11:32:01 [INFO]   跳过（激酶无映射）: 374
+2026-12-29 11:32:01 [INFO]   跳过（底物无映射）: 23729
+2026-12-29 11:32:01 [INFO]   跳过（激酶与底物同基因）: 955
+2026-12-29 11:32:01 [INFO]   进入表达匹配: 74942
+2026-12-29 11:33:08 [INFO]   Kidney_Cortex: 68474 个有效结果
+2026-12-29 11:33:57 [INFO]   Liver: 65623 个有效结果
+2026-12-29 11:34:50 [INFO]   Lung: 69522 个有效结果
+2026-12-29 11:35:41 [INFO]   Minor_Salivary_Gland: 68634 个有效结果
+2026-12-29 11:36:31 [INFO]   Muscle_Skeletal: 63808 个有效结果
+2026-12-29 11:37:25 [INFO]   Nerve_Tibial: 68753 个有效结果
+2026-12-29 11:38:15 [INFO]   Ovary: 68730 个有效结果
+2026-12-29 11:39:05 [INFO]   Pancreas: 67255 个有效结果
+2026-12-29 11:39:57 [INFO]   Pituitary: 69426 个有效结果
+2026-12-29 11:40:48 [INFO]   Prostate: 69513 个有效结果
+2026-12-29 11:41:41 [INFO]   Skin_Not_Sun_Exposed_Suprapubic: 68463 个有效结果
+2026-12-29 11:42:36 [INFO]   Skin_Sun_Exposed_Lower_leg: 68833 个有效结果
+2026-12-29 11:43:27 [INFO]   Small_Intestine_Terminal_Ileum: 69636 个有效结果
+2026-12-29 11:44:18 [INFO]   Spleen: 68417 个有效结果
+2026-12-29 11:45:10 [INFO]   Stomach: 69097 个有效结果
+2026-12-29 11:46:04 [INFO]   Testis: 70744 个有效结果
+2026-12-29 11:46:57 [INFO]   Thyroid: 68751 个有效结果
+2026-12-29 11:47:47 [INFO]   Uterus: 68749 个有效结果
+2026-12-29 11:48:39 [INFO]   Vagina: 69037 个有效结果
+2026-12-29 11:49:28 [INFO]   Whole_Blood: 62147 个有效结果
+2026-12-29 11:49:29 [INFO]   显著结果 (各组织内 FDR<0.05): 939660/1363612
+2026-12-29 11:49:47 [INFO] 结果已保存: /mnt/d/PhosphatePredict/aging_analysis/gtex/gtex_correlation_results_extra.csv，形状 (1363612, 12)，显著 939660

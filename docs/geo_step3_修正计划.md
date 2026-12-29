@@ -207,30 +207,83 @@ step2 结果将 GSE28422 标为 `Vastus lateralis muscle`，但脚本 `TISSUE_OF
 
 GTEx 输入 2,021,054 行，映射后 1,146,760 行，聚合为 136,565 个激酶–底物基因–组织单元（35,440 对）。727 个高信心位点行中 **680（93.5%）有 GTEx r 且与 GEO 证据组织存在交集**；GTEx r 中位数 0.123，正值占 65.1%，激酶名无需额外别名规范化。
 
-- **实际覆盖限制**：step1 的 30 个组织按文件名排序只到 `Heart_Left_Ventricle`；本次可用于 step3 的组织类只有 blood（EBV 淋巴母细胞）、brain（13 个脑区）、breast、intestine（2 个结肠部位）。不含 `Whole_Blood`、肌肉、肝脏和皮肤，故 680 的覆盖率不能解释为全部 GEO 组织均获验证；核心层 13 关系均只有 blood/brain 两类与 GEO 重叠，muscle 应记 NA。
+- **实际覆盖限制**：step1 的 30 个组织按文件名排序只到 `Heart_Left_Ventricle`；本次可用于 step3 的组织类只有 blood（EBV 淋巴母细胞）、brain（13 个脑区）、breast、intestine（2 个结肠部位）。不含 `Whole_Blood`、肌肉、肝脏和皮肤，故 680 的覆盖率不能解释为全部 GEO 组织均获验证；核心层 13 关系均只有 blood/brain 两类与 GEO 重叠，muscle 应记 NA（该限制已于 2026-12-29 补算 20 组织后解除，见 §6.10）。
 - 首次运行发现同组织类多个亚组织被 `drop_duplicates` 任意取首条；已改为按组织类对 r 与校正 p 取中位数并重跑。该改动只影响 GTEx 独立证据列，不影响 GEO 评分与名单。
 - 主结果 LATS2–CDKN1A 的 GTEx r 为 blood **0.240**、brain **0.602**，共表达方向支持；RPS6KA5–HMGN1 为 0.061/−0.033，正交支持较弱。13 个核心关系逐项数值已回填 `docs/geo_step3_核心关系文献复核.md`。
 
+### 6.9 中间层明细与冲突表摘要（2026-12-29 补，离线汇总自第四轮输出）
+
+- 中间层 38 行去重为 **16 个关系**，头部（多为 blood+brain）：
+
+| 关系 | 位点 | prob 最大 | 组数 | total_score |
+|---|---|---:|---:|---:|
+| LRRK2–PTS | S19 | 0.809 | 4 | 3.357 |
+| MARK1–MAPT | S235/S575/S579/S610/S622/S641/S673 | 0.998 | 3 | 3.048 |
+| MKNK2–PLEC | S4642 | 0.993 | 3 | 3.031 |
+| TRPM7–ANXA1 | S5 | 1.000 | 3 | 2.942 |
+| PDGFRB–LGALS3 | Y79/Y107/Y118 | 0.549 | 3 | 2.891 |
+| MAPK1–MCTS1 | T81 | 0.975 | 3 | 2.822 |
+| MAPK13–LEF1 | S132/S166/S200/T155/T265 | 0.524 | 3 | 2.793 |
+| PDGFRB–MYLK | 9 个 Y 位点 | 0.532 | 3 | 2.708 |
+
+其余：PDGFRB–ANXA1、MYLK–VIM、MAPK13–ETS1/HTRA2、MTOR–LARP1、LYN–SDCBP、CDK7–SRC、STK17B–ATN1。
+
+- `conflict_pairs.csv` 1971 行（**1060 个关系**）：冲突组数分布 1 组 1302 行 / 2 组 621 / 3 组 45 / 4 组 3；2 组织 1883 行、3 组织 88 行；组织一致性中位数 0.5。
+- 冲突位点最多的关系：CDK5–RBL2（13 位点）、CSNK2A2–MDC1 与 ERBB2–RET（各 12）。
+- 头部冲突对：STK25–YWHAZ（5 组 4 冲突、一致 0.33）与 **MTOR–LATS2 S172/S446（4 组 4 冲突、一致 0）**——后者与 mTOR 负向抑制 LATS2 的已知方向一致，属"关系可信但方向冲突"的典型，冲突表是观察名单而非黑名单，不能仅凭一致性剔除。
+
+### 6.10 第五轮运行：GTEx 组织扩展与重跑（2026-12-29 11:50）
+
+补跑 step1 剩余 20 个组织（`Kidney_Cortex` … `Whole_Blood`，含 Muscle_Skeletal、Whole_Blood、Liver、Skin），脚本 `aging_analysis/gtex/run_gtex_extra_tissues.py`，日志 `gtex/logs/gtex_extra_20261229_112817.log`。产物 `gtex_correlation_results_extra.csv`（1,363,612 行 × 12 列，20 组织，各组织有效结果 62k–70k，显著 939,660 即 68.9%）；中间文件 `gtex/data/extra/`（raw 1.45 GB、matrix 386 MB）可删，已 gitignore。
+
+- 顺带修一处路径 bug：`gtex/aging_analysis_step1_gtex.py` 的 `PROJECT_ROOT` 只上溯两级，脚本移入 `gtex/` 后解析成 `.../aging_analysis`；改为三级 dirname（1 行）。`load_local_gtex_expression()` 加 `tissues=None` 形参（4 行），支持只补算指定组织、复用缓存映射。
+- step3 侧 `GTEX_FILE` 改为 `GTEX_FILES` 列表、`attach_gtex_evidence()` 合并多文件后重跑（日志 `step3_20261229_115046.log`）：GTEx 输入 3,384,666 行 → 映射 1,613,744 行 → 272,681 个激酶–基因–组织单元（35,586 对）。
+- 名单与评分不变：高信心 727、严格 60、候选池 667、冲突 1971 行、自磷酸化组织级 390、p53 底物 77（supported 63）。
+- 校验列覆盖：727 行中 680（93.5%）仍有证据组织交集，r 中位数 0.107（原 0.123），正值占 69.5%（原 65.1%）；非空数 blood 677、brain 680、muscle 659、liver 652、skin 680、kidney 680。**核心层 22 行全部拿到 blood+brain+muscle 三组织值**（原 muscle 全为 NA）。
+- 口径提醒：`blood` 类现为 EBV 淋巴母细胞 + Whole_Blood 两亚组织的中位数，二者常方向相反，部分关系血侧 r 明显回落（如 LATS2–CDKN1A 0.240→−0.008）。
+
+核心 13 关系 GTEx r（关系级中位数）：
+
+| 关系 | blood | brain | muscle | liver |
+|---|---:|---:|---:|---:|
+| LATS2–CDKN1A S146 | −0.008 | 0.602 | 0.254 | 0.268 |
+| RPS6KA5–HMGN1 S7/S21/S25 | 0.056 | −0.033 | −0.101 | −0.158 |
+| MAPK1–CREM S293 | −0.224 | 0.014 | −0.042 | 0.189 |
+| MAPK1–SMAD1 4 位点 | 0.232 | 0.120 | 0.238 | 0.449 |
+| RPS6KA5–FOXO1 T24 | 0.454 | 0.318 | 0.238 | 0.220 |
+| CDK5–AKIRIN2 S18/S21 | −0.093 | 0.566 | 0.261 | 0.017 |
+| STK25–CCM2 S384 | −0.082 | 0.736 | 0.594 | 0.307 |
+| MTOR–PSME3 S247 | 0.441 | 0.553 | 0.654 | 0.779 |
+| ROCK1–VIM S39/S72/S73 | 0.013 | 0.432 | 0.312 | −0.005 |
+| MAPK1–PLA2G4A S505 | 0.275 | −0.310 | −0.216 | −0.019 |
+| MAP2K1–SNCA S87 | 0.071 | 0.798 | −0.182 | 0.101 |
+| PRKCZ–ADARB1 S211/S216 | −0.074 | 0.825 | 0.257 | −0.147 |
+| LATS2–AMOTL2 S159 | 0.042 | 0.127 | 0.118 | 0.520 |
+
+- LATS2–CDKN1A 在脑（0.602）、肌（0.254）、肝（0.268）同向，血侧因 Whole_Blood −0.256 与 EBV +0.240 相反而近似 0 → 主结果的肌肉侧正交支持已补齐，血侧不可用。
+- 肌肉侧正向的还有 MTOR–PSME3（0.654）、STK25–CCM2（0.594）、ROCK1–VIM（0.312）、CDK5–AKIRIN2（0.261）、PRKCZ–ADARB1（0.257）、MAPK1–SMAD1（0.238）、RPS6KA5–FOXO1（0.238）；反向的是 MAPK1–PLA2G4A（−0.216）、MAP2K1–SNCA（−0.182）、RPS6KA5–HMGN1（−0.101）。
+- RPS6KA5–HMGN1 四组织皆弱或负，是核心层正交支持最差的一个；共表达强弱仍不改变文献等级。
+
 ## 7. 待办计划（2026-12-26 定稿，按优先级）
 
-7.1–7.3 已于 2026-12-28 实施并完成 WSL 真实数据验证，结果见 §6.8；7.4 维持暂缓。后续若扩展 GTEx 组织或脑数据集，再按本节口径重跑。
+7.1–7.3 已于 2026-12-28 实施并完成 WSL 真实数据验证，结果见 §6.8；7.5 三项于 2026-12-29 全部完成（GTEx 组织扩展见 §6.10）；7.4 维持暂缓。
 
 ### 7.1 GTEx 共表达校验层（数据已具备，优先做）
 
 目的：对定稿名单（尤其核心层 13 关系）做正交证据校验——GEO 说"这对的激酶/底物表达随年龄同向变化"，GTEx 回答"这对在正常组织里是否本来就共表达"。两者语义不同，**只做独立证据列，不并入 total_score**。
 
 已具备（12-26 核实，`aging_analysis/gtex/gtex_correlation_results.csv`，WSL）：
-- 2,021,054 行 × 12 列（kinase, substrate_epsd, position, probability, tissue, kinase_gencode, substrate_gencode, correlation, p_value, p_value_adj, significant, n_samples），30 组织 × 74,942 对；由 step1 于 12-22 从预测 Top 100,000 生成（覆盖全部 prob≥0.5 输入空间）。
+- 2,021,054 行 × 12 列（kinase, substrate_epsd, position, probability, tissue, kinase_gencode, substrate_gencode, correlation, p_value, p_value_adj, significant, n_samples），30 组织 × 74,942 对；由 step1 于 12-22 从预测 Top 100,000 生成（覆盖全部 prob≥0.5 输入空间）。12-29 补算其余 20 组织得 `gtex_correlation_results_extra.csv`（1,363,612 行、含 Whole_Blood/Muscle_Skeletal/Liver/Skin）。
 - 需要注意的接入细节：
-  1. **激酶名空间**：step1 过了 `KinaseNamer.canonical()`（376→375，STLK3 无命中），与 step3 直接使用的预测列名可能有少量不一致，join 前需做名字对齐；
+  1. **激酶名空间**：step1 过了 `KinaseNamer.canonical()`（376→375，STLK3 无命中），与 step3 直接使用的预测列名可能有少量不一致；实测（12-28 第四轮）别名修正 0 个，`KinaseNamer.load()` 对齐后直接命中；
   2. **位点与亚组织重复**：同一关系的基因级相关会随位点展开，同一组织类也可能含多个 GTEx 亚组织；接入时按 激酶-底物基因-组织类 聚合，r 与校正 p 取中位数；
   3. **significant 语义弱**：组织内 FDR<0.05 达 68.5%（1,384,016/2,021,054），正常组织共表达本来就普遍——只用连续 r 值做校验，不设二值门槛；
-  4. **组织对接**：GTEx 组织名映射到 step3 组织类；本次真实输入只命中 blood/brain/breast/intestine 四类，不含 Whole_Blood、Muscle_Skeletal、肝脏和皮肤，详见 §6.8；
-  5. **覆盖范围**：step1 仅取预测 Top 100,000 与按文件名排序的前 30 个组织，非全量；核心层 13 关系虽均有 GTEx 值，但与 GEO 重叠的组织仅 blood/brain，muscle 为 NA。
+  4. **组织对接**：GTEx 组织名映射到 step3 组织类；12-28 输入只命中 blood/brain/breast/intestine 四类，12-29 补跑 20 组织后已加入 Whole_Blood、Muscle_Skeletal、Liver、Skin，详见 §6.10；
+  5. **覆盖范围**：step1 仅取预测 Top 100,000，原按文件名排序只取前 30 个组织；12-29 已补足其余 20 组织，核心层 13 关系的 blood/brain/muscle 均为实测值。
 
 实施方案：step3 增加独立校验函数——输入定稿名单 + GTEx 结果文件，输出每对的对应组织 GTEx r/p 补列与 `gtex_check` 报告文件；不动评分。
 
-- **12-28 已实施并完成真实数据验证**：`aging_analysis_step3_comprehensive.py` 新增 `attach_gtex_evidence()` 并接入 `write_outputs`/`main`（`KinaseNamer.load()` 对齐激酶名）。输出 `gtex_check.csv`（高信心对 + `gtex_r::<组织>`/`gtex_p::<组织>` + `n_gtex_tissue`/`gtex_r_median`/`n_geo_gtex_overlap`），报告追加 GTEx 节；GTEX_FILE 缺失时告警跳过。只使用连续 r，不设显著性二值门槛，不并入 total_score。同一组织类的多个亚组织按 r 与校正 p 的中位数聚合；实际命中数、组织覆盖和运行日志见 §6.8。
+- **12-28 已实施并完成真实数据验证**：`aging_analysis_step3_comprehensive.py` 新增 `attach_gtex_evidence()` 并接入 `write_outputs`/`main`（`KinaseNamer.load()` 对齐激酶名）。输出 `gtex_check.csv`（高信心对 + `gtex_r::<组织>`/`gtex_p::<组织>` + `n_gtex_tissue`/`gtex_r_median`/`n_geo_gtex_overlap`），报告追加 GTEx 节；GTEX_FILE 缺失时告警跳过。只使用连续 r，不设显著性二值门槛，不并入 total_score。同一组织类的多个亚组织按 r 与校正 p 的中位数聚合；实际命中数、组织覆盖和运行日志见 §6.8、§6.10。GTEX_FILES 支持主结果 + 扩展结果两个文件合并读取。
 
 ### 7.2 关系级汇总与文献复核（2026-12-28 已完成，不改代码）
 
@@ -238,7 +291,8 @@ GTEx 输入 2,021,054 行，映射后 1,146,760 行，聚合为 136,565 个激�
 - 已输出并更新 `docs/geo_step3_核心关系文献复核.md`：逐关系列出位点、probability、blood/brain/muscle 的数据集与 r_prod、GTEx 实际 r（无覆盖记 NA）、文献等级和原始来源。
 - 文献分层：**A 类 4 个**（LATS2–CDKN1A、MAPK1–SMAD1、MAPK1–PLA2G4A、LATS2–AMOTL2）；**B 类 3 个**（RPS6KA5–HMGN1、STK25–CCM2、ROCK1–VIM）；其余 6 个未找到可信直接证据。
 - LATS2–CDKN1A S146 有 UV 条件下 LATS2 直接磷酸化的精确文献（PMID 23886938），仍是最强主结果；但已知文献命中不等于衰老语境验证。
-- `gtex_check.csv` 已于 12-28 生成，13 个核心关系的 blood/brain GTEx r 已回填文献复核表；muscle 因当前 GTEx 输入未覆盖而记 NA，不使用 GEO 值代替。
+- `gtex_check.csv` 已于 12-28 生成，13 个核心关系的 blood/brain GTEx r 已回填文献复核表；muscle 原记 NA，12-29 补算后改为实测值（§6.10），不使用 GEO 值代替。
+- 12-29 编号核对后 B 类建议改判：RPS6KA5–HMGN1、ROCK1–VIM 升 A（依据见 §7.5 第 3 条），STK25–CCM2 维持 B。
 
 ### 7.3 评分口径遗留问题（2026-12-28 实施方案并已实施）
 
@@ -254,3 +308,12 @@ GTEx 输入 2,021,054 行，映射后 1,146,760 行，聚合为 136,565 个激�
 
 - **GSE61260 维持排除**：12-26 已核实远端 RAW.tar（582,041,600 B，134 个 CEL）；原始文件名虽提供 GSM 映射，但标准化矩阵列序仍无法据此证明，定论需完整下载 + 按作者方法（oligo RMA）重算逐列比对，成本高收益低，暂不做。
 - **补充脑数据集**：step2 计划 §5 候选清单中的 GSE33000/GSE15745 等脑系列若未来加入 step2，blood+brain 组合（524 对）的脑侧将有复现来源；属于 step2 扩展，不阻塞 step3 当前结论。
+
+### 7.5 原三项待办（2026-12-29 全部完成）
+
+1. **GTEx 组织扩展（已完成）**：step1 原按文件名排序只取前 30 个组织，被截掉的 Muscle_Skeletal/Whole_Blood/Liver/Skin 恰是 GEO 证据最强的组织。12-29 用 `gtex/run_gtex_extra_tissues.py` 补算其余 20 组织并重跑 step3，核心层 22 行补齐 blood/brain/muscle/liver 实测值，详见 §6.10。
+2. **p53 锚点收口（已完成）**：40 个锚点候选对全阈值评分，输出 `step3_results/anchor_calibration_lowprob.csv`。`probability≥0.5` 下 0 对；`≥0.1` 时 14 对、其中仅 1 对 supported≥1；全阈值 40 对中 8 对 supported≥1，**全部是 ATM–CDKN1A**（S146/S153/S130/T57/S145/S98/S114/S160，均 n_supported=3、2 组织、组织一致 0.5）；CHEK1/CHEK2/ATR 的 CDKN1A/BAX 位点 supported 全为 0。结论：不弃用锚点校验，改写为"MIN_PROB=0.5 下锚点无行；低阈值下唯一可校准轴为 ATM–CDKN1A，模型把该轴 8 个位点打在 0.0004–0.19（最高 S146 0.1909），属系统性低估而非数据无信号"。
+3. **B 类关系编号核对（已完成，建议升 A）**：用 UniProt 真实序列 + 自写 Needleman–Wunsch 全局比对 + 项目内已知位点库三方核对。
+   - HMGN1：人 P05114（100 aa）/鼠 P18608（96 aa），95 个对齐对 → 鼠 S7↔人 S8、鼠 S20↔人 S21、鼠 S24↔人 S25；人编号 S7 为人特异插入的丝氨酸。但位点库以人编号收录 MSK1→S7、S21、S25（RegPhos），同工酶与编号问题解除（RegPhos 属推算型来源，弱于 PhosphoSitePlus 实验证据）。
+   - VIM：人 P08670 与鼠 P20152 均 466 aa、比对无 gap，鼠 38Y/39S、71R/72S 与人同位同残基——经典"Ser38/Ser71"属其他物种/旧编号体系，人编号即 S39/S72。位点库以 PSP 收录 **ROCK1→S72**；S39 收录 Akt1、PAK_group、MAPKAPK2，S73 收录 PKACA、AurB，均无 ROCK1。
+   - 结论：RPS6KA5–HMGN1 升 **A**（三个候选位点均有人编号 MSK1 收录）；ROCK1–VIM 关系级升 **A**，但精确只在 S72，S39/S73 属未收录的扩展位点；STK25–CCM2 维持 B。

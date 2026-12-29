@@ -3,11 +3,11 @@
 > 对象：`prediction/ksea_analysis.py`（旧原型，列名与路径均已过时，且有两个函数定义互相覆盖）。
 > 目标：把“模型预测位点是否复现已知激酶-底物关系”做成可运行的独立 KSEA 诊断，输出每个激酶的富集结果与重叠位点明细。
 > 定位：**独立评估层**，不并入 step3 的 `total_score`、不改 step1–3 任何文件、不重跑训练。用于看模型是否偏向复现已知知识库。
-> 状态：2026-12-28 计划。代码未生成、未修改。
+> 状态：2026-12-29 计划逐条核实通过（§1 九项问题均对代码属实；§2 数据实测一致，仅备选库一处已修正）；代码未生成、未修改。
 
 ## 1. 当前脚本的问题（逐条）
 
-读代码后确认以下问题，全部需在重写中修复：
+读代码后确认以下问题（12-29 已逐条对代码复核属实），全部需在重写中修复：
 
 | 问题 | 说明 |
 |---|---|
@@ -21,15 +21,15 @@
 | 硬编码与死参数 | `Analysis Date: 2026-06-05` 写死在报告；`PVALUE_THRESHOLD` 定义了但没用上；matplotlib 中文注释但字体没设中文字体。 |
 | `TOP_N_PREDICTIONS=None` | 默认全量，超几何检验对每个激酶全量跑没问题，但应支持按 `probability` 阈值分档评估（见 §3）。 |
 
-## 2. 数据与接口（已核实）
+## 2. 数据与接口（已核实；12-29 复测）
 
 - 预测：`prediction/kinase_substrate_predictions.csv`，列 `kinase, site, probability`；位点 `^(EP\d+)_([STY])(\d+)$`。
-- 已知对数据库（主）：`origin_data/kinase_substrate_pairs_detailed.csv`（36,861 行），列 `EPSD_ID, UniProt, Position, Kinase, Source`——**已是 EPSD 空间，直接可用**，无需桥接。来源含 PhosphoSitePlus / Phospho.ELM / PSEA / RegPhos / PostMod（`Source` 列保留来源便于分层）。
-- 备选库（按来源分层时）：`origin_data/{PhosphoSitePlus,Phospho.ELM,PSEA,RegPhos,PostMod}.txt`，同列。
-- 桥接（UniProt 库才需要）：`origin_data/mapping_ensp_to_epsd.csv`（列 `ensp_id,uniprot_id,position,epsd_id`，有 1,446 条）。
+- 已知对数据库（主）：`origin_data/kinase_substrate_pairs_detailed.csv`，**12-29 实测 36,861 行**，列 `EPSD_ID, UniProt, Position, Kinase, Source`——**已是 EPSD 空间，直接可用**，无需桥接。来源实测分布：PhosphoSitePlus 12,740 / RegPhos 8,294 / PSEA 6,874 / Phospho.ELM 4,495 / PostMod 4,458（`Source` 列保留来源便于分层）。
+- 备选库：`origin_data/` 下**仅存在 `PhosphoSitePlus.txt`**（12-29 核实，Phospho.ELM/PSEA/RegPhos/PostMod 的 .txt 均不存在）；来源分层直接用 detailed CSV 的 `Source` 列即可，不依赖 txt。
+- 桥接（UniProt 库才需要）：`origin_data/mapping_ensp_to_epsd.csv`（列 `ensp_id,uniprot_id,position,epsd_id`，实测 1,446 条）。
 - 底物基因：`origin_data/mapping_epsd_to_gene.csv`（列 `epsd_id,uniprot_id,gene_symbol`），用于把重叠位点展开到关系级。
 - 激酶名归一：`data_prep/kinase_names.py` 的 `KinaseNamer`（step3 已用，保持一致）。
-- 输出目录：`prediction/ksea_results/`（现不存在，需 `mkdir`）。
+- 输出目录：`prediction/ksea_results/`（现不存在，需 `mkdir`；`ksa_data/` 同样不存在，§1 中引用其 dump 的旧接口为死代码）。
 
 ## 3. 统计口径（重写定义）
 

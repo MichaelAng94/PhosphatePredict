@@ -50,7 +50,10 @@ PRED_FILE = PROJECT_ROOT / 'prediction/kinase_substrate_predictions.csv'
 MAPPING_FILE = PROJECT_ROOT / 'origin_data/mapping_epsd_to_gene.csv'
 GEO_DATA_DIR = PROJECT_ROOT / 'aging_analysis/geo/data'
 IDS_FILE = PROJECT_ROOT / 'aging_analysis/geo/geo_priority_ids.txt'
-GTEX_FILE = PROJECT_ROOT / 'aging_analysis/gtex/gtex_correlation_results.csv'
+GTEX_FILES = [
+    PROJECT_ROOT / 'aging_analysis/gtex/gtex_correlation_results.csv',
+    PROJECT_ROOT / 'aging_analysis/gtex/gtex_correlation_results_extra.csv',
+]
 RESULT_DIR = PROJECT_ROOT / 'aging_analysis/step3_results'
 LOG_DIR = RESULT_DIR / 'logs'
 
@@ -199,14 +202,16 @@ def score_pairs(pred_df, epsd_to_gene, groups):
 def attach_gtex_evidence(high_conf, epsd_to_gene, namer):
     """GTEx 共表达校验层（§7.1）：为高信心对补 GTEx 正常组织 r/p 证据列。
 
-    独立证据列，不并入 total_score。GTEx 行为预测对×位点×30 组织展开，
-    接入时按 激酶-底物基因-组织类 聚合，亚组织 r/p_adj 取中位数。
-    追加报告节行；GTEX_FILE 缺失时返回 None，主流程照常。
+    独立证据列，不并入 total_score。GTEx 行为预测对×位点×组织展开（主结果前 30 组织
+    + extra 其余 20 组织），接入时按 激酶-底物基因-组织类 聚合，亚组织 r/p_adj 取中位数。
+    追加报告节行；GTEx 输入全部缺失时返回 None，主流程照常。
     """
-    if not GTEX_FILE.exists():
-        logging.warning("GTEx 校验输入缺失，跳过: %s", GTEX_FILE)
+    files = [p for p in GTEX_FILES if p.exists()]
+    if not files:
+        logging.warning("GTEx 校验输入缺失，跳过")
         return None
-    gtex = pd.read_csv(GTEX_FILE)
+    gtex = pd.concat([pd.read_csv(p) for p in files], ignore_index=True)
+    logging.info("GTEx 输入: %s", ', '.join(p.name for p in files))
     n_rows = len(gtex)
     gtex['tissue_class'] = gtex['tissue'].map(
         lambda t: 'brain' if str(t).startswith('Brain_') else GTEX_TISSUE_MAP.get(t))

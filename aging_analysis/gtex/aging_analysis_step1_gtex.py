@@ -14,7 +14,7 @@ import sys
 import mygene
 from datetime import datetime
 
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
@@ -304,7 +304,8 @@ def load_local_gtex_expression(
     gencode_ids: List[str],
     data_dir: str = os.path.join(PROJECT_ROOT, 'origin_data/expression_matrices/GTEx_Analysis_v11_eQTL_expression_matrices'),
     output_dir: str = os.path.join(PROJECT_ROOT, 'aging_analysis/gtex/data'),
-    max_tissues: int = 10
+    max_tissues: int = 10,
+    tissues: List[str] = None
 ):
     """
     从本地 GTEx v11 eQTL 表达矩阵文件读取数据
@@ -351,7 +352,12 @@ def load_local_gtex_expression(
     # 查找所有 .bed.gz 文件
     bed_files = sorted([f for f in os.listdir(data_dir) if f.endswith('.bed.gz') and not f.endswith('.tbi')])
     logging.info("  找到 %d 个组织表达文件", len(bed_files))
-    
+
+    if tissues:
+        keep = {f'{t}.v11.normalized_expression.bed.gz' for t in tissues}
+        bed_files = [f for f in bed_files if f in keep]
+        logging.info("  按指定组织过滤后: %d 个", len(bed_files))
+
     if len(bed_files) > max_tissues:
         logging.info("  限制为前 %d 个组织", max_tissues)
         bed_files = bed_files[:max_tissues]
