@@ -2,7 +2,7 @@
 
 - 日期：2026-12-18
 - 输入：AlphaFold Database FTP `annotations/AlphaFold_Kinome/`（2026-12-10 发布）
-- 状态：P0–P2 代码已完成，未运行；P3 待 WSL 结果。
+- 状态：P0–P3 已于 2026-12-18 完成 WSL 实跑与结果记录；后续 AFK 数据利用方案待核证，未实施。
 
 ## 数据源
 
