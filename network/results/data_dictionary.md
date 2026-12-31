@@ -33,7 +33,7 @@
 <!-- extension-section -->
 ## 扩展层（extension_edges.csv.gz / extension_sites.csv.gz）
 
-生成脚本：`network/build_extension_layer.py`；生成时间 2026-12-31 16:04:24。
+生成脚本：`network/build_extension_layer.py`；生成时间 2026-12-31 18:34:11。
 扩展层按计划 §4.2 只包含观测位点、已知关系与外部方法/语境证据，**不包含离图模型边**。
 
 ### 位点层级（origin_data/expanded/site_tiers.csv.gz）
@@ -56,7 +56,7 @@
 | n_kinase_labels | 该位点已知激酶注释条数 |
 | in_core_network / core_probability | 该激酶–位点对是否已在核心网络（probability ≥ 0.5）及其概率；空白表示不在核心网络 |
 | site_sources | 位点级来源串，含 KinoPlex / AFK 时说明该位点另有结构或外部方法支持 |
-| gtex_* / geo_* / sennet_* / lit_grade | 语境与文献证据，语义同 core_edges.csv.gz；缺失保持空白 |
+| gtex_* / geo_* / sennet_* / lit_grade | 语境与文献证据，语义同 core_edges.csv.gz；缺失保持空白。GTEx、GEO、SenNet 已并入 2026-12-31 补充运行（`gtex_correlation_results_ext.csv`、`kinase_substrate_aging_scores_ext.csv`、`sennet_relation_summary_ext.csv`），覆盖预测对之外的那部分扩展边 |
 
 ### extension_sites.csv.gz
 

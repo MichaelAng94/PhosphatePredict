@@ -74,4 +74,4 @@
 - **结果**：待补充 7,258 对 → 激酶与底物映射齐全 2,513 对 → `gtex_correlation_results_ext.csv` 93,641 行 / 1,916 对 / 50 组织；显著 65,157（69.6%），平均 r 0.076，中位样本 298，与旧结果（68.5% / 68.9%）同量级。
 - **覆盖提升**：非家族扩展对 56.0%（9,236/16,494）→ 67.6%（11,152/16,494）；按 18,737 条全边口径 49.3% → 59.5%。
 - **未覆盖原因**：3,723 对的底物 EPSD 在 `substrate_gencode_mapping.csv` 中无 ENSG（多为 KinoPlex/AFK 新增位点），另有 105 个基因不在缓存矩阵内；补齐需重建底物 ENSG 映射或重提取 BED，本次未做，映射口径不变。
-- **待接入**：`network/build_extension_layer.py` 尚未读取补充文件，`extension_summary.json` 的 `gtex_edge_coverage` 仍为 0.4929。
+- **接入（已完成）**：`network/build_extension_layer.py` 的 `gtex_evidence()` 先把补充结果与主/扩展结果合并、再按位点聚合（组织数、显著组织数、中位 r、最大 |r| 均按 50 组织重算），`extension_summary.json` 的 `gtex_edge_coverage` 已由 0.4929 更新为 **0.5952**（非核心边 0.441、核心重合边 0.683）。

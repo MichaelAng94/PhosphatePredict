@@ -323,5 +323,5 @@ GTEx 输入 2,021,054 行，映射后 1,146,760 行，聚合为 136,565 个激�
 - **背景**：step3 评分输入是模型预测对（probability ≥ 0.5）；信号网络扩展层的观测已知关系边（18,737 条，见 `docs/site_expansion_network_plan.md` §3.5）约 6,800 条不在其中，GEO 位点级证据覆盖率仅 49.8%。
 - **做法**：`aging_analysis/aging_analysis_step3_extension.py` 读 `extension_edges.csv.gz`，跳过 `FAMILY_*` 与旧评分已覆盖的 39,028 对，直接复用本脚本的 `load_step2_results` 与 `score_pairs`，数据集分组、`r_prod`、一致性、总分权重与主流程完全一致。
 - **结果**：待补充 7,162 对，底物可映射 3,384 对 → `step3_results/kinase_substrate_aging_scores_ext.csv`；supported ≥1 组 1,453 对，其中支撑 ≥2 且组织一致 ≥0.7 的 160 对（主结果同口径 1,402/39,028）；最高分位点均为自磷酸化边（MAPKAPK2-T338、MAPK1-T185、SRC-Y216）。
-- **覆盖提升**：约 49.8% → 57.6%（新增 1,453 对获得 GEO 支持）。
-- **待接入**：`network/build_extension_layer.py` 尚未按（激酶, 位点）合并 `geo_*` 字段。
+- **覆盖提升**：可评分口径（有 `geo_total_score` 的边占比，与 `extension_summary.json` 同一定义）49.8% → **67.9%**；其中新增获组织支持 1,453 对。接入后非核心边覆盖 0.498、核心重合边 0.781。
+- **接入（已完成）**：`network/build_extension_layer.py` 的 `geo_evidence()` 合并主评分与补充评分（同一 (激酶, 位点) 以主评分为准），`extension_summary.json` 的 `geo_edge_coverage` 已更新为 **0.6787**。

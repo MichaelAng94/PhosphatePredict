@@ -3,7 +3,7 @@
 > 对象：`aging_analysis/sennet_fetch.py`、`aging_analysis/aging_analysis_step4_sennet_prepare.py`、`aging_analysis/aging_analysis_step4_sennet_analysis.py`（均已落地，待按 §5–§7 修订）。
 > 目标：用 SenNet 人源单核 RNA-seq 独立评估**模型预测的激酶–底物关系本身**——表达可行性、相对共表达一致性、已知关系排序校准。不评估"磷酸化与衰老的关联"，不并入 step3 评分，不重跑 step1–3。
 > 上游：`prediction/kinase_substrate_predictions.csv`、`origin_data/mapping_epsd_to_gene.csv`、`aging_analysis/step3_results/{high_confidence_aging_pairs,high_confidence_strict}.csv`、`docs/geo_step3_核心关系文献复核.md`（仅作对照名单与文献等级）。
-> 状态：2026-12-29 首轮主分析已跑完（人源肺单核 27 个成人供体），实测数值见 §9；按纠正口径的代码修订尚未实施，细胞类型层（P4）未做。
+> 状态：2026-12-29 首轮主分析已跑完（人源肺单核 27 个成人供体）；2026-12-31 已按 §5–§7 的纠正口径完成代码修订与重跑（P0–P3 全部落地，P4 细胞类型层仍可选未做），并完成 §11 的扩展层补充运行。
 
 ## 1. 数据可行性（2026-12-28 核实，12-29 复核）
 
@@ -116,11 +116,11 @@
 
 ## 7. 实施步骤（按优先级）
 
-1. **P0 口径修正**：按 §2、§5 改写 `step4_report.md` 的解读与指标定义，不改已有数值表。
-2. **P1 表达可行性**：复用已缓存的供体×基因矩阵，补共同检出与共现统计，按概率分档。
-3. **P2 相对富集**：实现 `build_matched_background()` 与置换检验，替代绝对支持率作为主读数。
-4. **P3 排序校准**：实现 `calibration_against_literature()`，输出 AUROC 与分档富集。
-5. **P4 可选**：细胞类型层与共定位，需再下载注释文件并探测字段。
+1. **P0 口径修正**：已完成（2026-12-31）。`step4_report.md` 按 §2、§5 重写为「表达可行性 / 混杂校正共表达（诊断）/ 相对富集 / 排序校准 / 诊断表 / 核心关系记录 / 口径」七节，措辞统一为「有/无表达层支持」。
+2. **P1 表达可行性**：已完成。`sennet_pair_coexpression.csv` 增列 `detect_rate_kinase`、`detect_rate_substrate`、`detect_rate_pair`，新增 `sennet_feasibility_by_bin.csv`（按概率箱的可评估率、共同检出供体中位、共同检出率中位）。
+3. **P2 相对富集**：已完成。`build_matched_background()` 按底物检出率×平均表达的十分位分层随机换底物，500 次置换，输出 `sennet_matched_background.csv`（观测值、背景中位与 5/95 分位、效应量、置换 p）。
+4. **P3 排序校准**：已完成。`calibration_against_literature()` 以 A/B 类为正例、D 类与随机 500 个其余关系为对照，输出 `sennet_literature_calibration.csv`（AUROC、Mann–Whitney p、按 probability 区间的 A/B 占比）。
+5. **P4 可选**：细胞类型层与共定位仍未做——需再下载 27 份 `secondary_analysis.h5ad`（约 2 GB）并探测 obs 细胞类型列；本轮可行性指标因此不含细胞类型共现数。
 
 ## 8. 风险与暂缓
 
@@ -162,6 +162,15 @@
 - 单供体多数据集（同一供体 2–3 个区域）未合并，仍按"每供体 1 个数据集"，与计划一致。
 - KSEA 仍为独立任务（`docs/ksea_analysis_修正计划.md`），未在本步实现。
 
+### 9.5 第二轮（2026-12-31，按 §5–§7 纠正口径重跑）
+
+- 表达可行性：391,374 对进入评估，385,536 对（98.5%）在 ≥10 个供体共同检出；但伪 bulk 把「任一细胞检出」放大成「整份样本检出」，检出率饱和（共同检出供体中位 27/27、检出率中位 1.000，各概率箱一致），可行性指标在伪 bulk 上区分度有限，只作前提性检查。
+- 混杂校正共表达（诊断）：prob≥0.5 的 38,818 对支持 71.3%、r 中位 0.650；扣除深度与年龄后 5.0%、0.366，与首轮一致。
+- 相对富集：prob≥0.5 中 21,238 对可评估，vs 表达层匹配背景（500 次置换）r 0.772 vs 0.745（+0.027，p=0.002）、r_adj 0.366 vs 0.319（+0.047，p=0.002）、支持率 0.737 vs 0.715（+0.023，p=0.002）——方向一致、置换显著，但效应量小，只算弱相对证据。
+- 排序校准：A/B vs D 的 AUROC 0.833（p=0.026，7 vs 6），A/B vs 其余关系 0.985（p=1.3e-10，7 vs 500）；7 个正例中有 4 个落在 prob>0.99。正例过少，只作方向性参考。
+- 新增输出：`sennet_feasibility_by_bin.csv`、`sennet_matched_background.csv`、`sennet_literature_calibration.csv`；`sennet_pair_coexpression.csv` 增 3 列检出率；`step4_report.md` 按新口径重写。
+- 诊断表（非主指标）：Spearman(probability, |r|) = 0.031（校正 0.026），保留记录。
+
 ## 10. 结论纠正对照与各层分工（2026-12-29）
 
 | 首轮读数/旧结论 | 纠正后解读 |
@@ -181,9 +190,11 @@
 
 **不改与暂缓**：不重跑 step1–3，不并入 step3 评分，不改动下载原型脚本，不安装新依赖，不重下已缓存的 h5ad。
 
-## 11. 扩展层语境覆盖补充运行（2026-12-31 计划，待执行）
+## 11. 扩展层语境覆盖补充运行（2026-12-31 已完成）
 
-- **背景**：step4 的关系级摘要（`sennet_relation_summary.csv`）按模型预测对的（规范激酶, 底物基因）生成；信号网络扩展层的观测已知关系边（18,737 条，见 `docs/site_expansion_network_plan.md` §3.5）约 6,800 条不在其中，SenNet 边覆盖率仅 64.2%。
-- **做法**：以 `network/results/extension_edges.csv.gz` 映射出的（规范激酶, 人源底物基因）对为补充输入，复用已缓存的肺单核表达矩阵重算关系级共表达（r、r_adj、sup、n）；ortholog 边按现行规则**不继承** SenNet 与文献等级，维持不变。
-- **输出**：写独立文件（如 `step4_results/sennet_relation_summary_ext.csv`），**不覆盖**现有摘要与首轮结果；文献等级仍只来自人工复核名单，不因补充运行扩大。
-- **接入**：`network/build_extension_layer.py` 按（激酶, 底物基因）合并 sennet_* 与 lit_grade 字段。
+- **背景**：step4 的关系级摘要（`sennet_relation_summary.csv`）按模型预测对的（规范激酶, 底物基因）生成；扩展层的观测已知关系边（18,737 条，见 `docs/site_expansion_network_plan.md` §3.5）约 6,800 条不在其中，SenNet 边覆盖率仅 64.2%。
+- **做法**：`aging_analysis/aging_analysis_step4_sennet_extension.py` 读 `network/results/extension_edges.csv.gz`，跳过 `FAMILY_*`、ortholog 边与旧摘要已覆盖的关系，复用 analysis 的 `load_matrix` / `residualize` / `pair_stats` / `bh`，按同一口径算位点级 r、r_adj、support，再按关系取位点中位。
+- **结果**：非家族人源关系 7,923 个，待补充 1,214 个关系 / 945 个位点（激酶或底物不在表达矩阵中的已剔除）→ `step4_results/sennet_relation_summary_ext.csv` 574 个关系（556 个拿到 r），r 中位 0.617、r_adj 中位 0.288、支持率中位 1.00。
+- **覆盖提升**：关系级 84.7%（6,709/7,923）→ **91.9%**（7,283/7,923）；按 18,737 条全边口径 64.2% → **69.0%**（非核心边 0.549、核心重合边 0.770）。剩余缺口主要是底物基因不在肺单核表达矩阵内、以及同供体仅取 1 个数据集。
+- **文献等级**：补充文件 `lit` 列统一为 `na`——文献等级只来自人工复核名单，不随补充运行扩大；ortholog 边不继承 SenNet 与文献等级。
+- **接入（已完成）**：`network/build_extension_layer.py` 的 `sennet_evidence()` 合并主摘要与补充关系（同一关系以主摘要为准），`extension_summary.json` 的 `sennet_edge_coverage` 已由 0.6422 更新为 **0.6899**。

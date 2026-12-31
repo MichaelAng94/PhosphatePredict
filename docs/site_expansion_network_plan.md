@@ -1,10 +1,10 @@
 # 位点扩展（STY）与信号网络图谱：执行结果
 
-- 日期：2026-12-31（第九次修订：写入 GTEx / GEO 语境覆盖补充运行结果；SenNet 补充运行仍待执行）
+- 日期：2026-12-31（第十次修订：GTEx / GEO / SenNet 三处语境覆盖补充运行完成，并已接入 `build_extension_layer.py` 重建扩展层）
 - 目标：在**冻结现有图、模型结构和 checkpoint**的前提下，增加可查询的人类实验观测 STY 位点，并完成带多层证据和组织/细胞语境的信号网络图谱。
 - 核心原则：NMI 主线继续证明冷启动链接预测机制；本项工作承担覆盖扩展与资源交付，不用位点数量替代泛化证据。
 - 范围：不改 step1–4 的评分与输出，不改现有图拓扑、HGT/全局 Transformer、训练切分和训练脚本，不覆盖旧 checkpoint，不安装新依赖。
-- 状态：**三轮执行 + 激酶名归一重建 + 语境覆盖补充运行（GTEx/GEO）已完成**（`b616ec0`、`194e4db`、`4abd6a2`、`6216715`、`e63dbba`）。核心信号网络与扩展层（观测位点 + 已知关系 + 外部证据）已产出；离图路径第二次验收 S/T 通过、Y 不重叠组未通过，扩展层暂未接入任何离图边。
+- 状态：**三轮执行 + 激酶名归一重建 + 语境覆盖补充运行（GTEx/GEO/SenNet）已完成**（`b616ec0`、`194e4db`、`4abd6a2`、`6216715`、`e63dbba`）。核心信号网络与扩展层（观测位点 + 已知关系 + 外部证据）已产出；离图路径第二次验收 S/T 通过、Y 不重叠组未通过，扩展层暂未接入任何离图边。
 
 ## 1. 方案结论
 
@@ -77,7 +77,7 @@
 | 带已知激酶关系位点 | 12,485（26%），其中大部分来自 A 层 |
 | 外部方法证据 | 位点带 KinoPlex 证据 10,784，带 AFK 证据 13,868 |
 | 文献等级 | A 11 / D 2 / B 1，其余空白 |
-| 语境覆盖 | GTEx 59.5% / GEO 57.6% / SenNet 64.2%（GTEx、GEO 为 12-31 补充运行后口径，证据在独立文件、尚未并入 `extension_edges`），仍低于核心层（70.2% / 74.6% / 74.1%） |
+| 语境覆盖 | GTEx 59.5% / GEO 67.9% / SenNet 69.0%（三处补充运行已并入 `extension_edges`，核心重合边分别为 68.3% / 78.1% / 77.0%、非核心边 44.1% / 49.8% / 54.9%），仍低于核心层（70.2% / 74.6% / 74.1%） |
 
 ### 3.3 核心网络基因映射补全
 
@@ -121,7 +121,7 @@
 
 - 边数下降不是丢数据：同一 (激酶, 位点) 对过去被 `CK2A1`、`CK2-A1`、`CK2 ALPHA` 等别名重复计成多条边，归一到 CSNK2A1 后合并掉 3,416 条重复。
 - 库外 2,414 条中 2,243 条是家族层面注释（`FAMILY_*`，只说明"该家族某个成员"），171 条为非激酶、融合蛋白（`BCR-ABL1`、`NPM-ALK`）与模型库外的真激酶（`PKDCC`、`STK36`、`CAMK1D`、`ALPK1`、`TAOK3`），保留原样与 `kinase_raw` 供回溯。
-- 语境覆盖随去重上升（GTEx 35.4%→49.3%、GEO 35.8%→49.8%、SenNet 46.9%→64.2%），说明原先"覆盖偏低"有一部分是别名重复边造成的，剩余缺口来自观测位点不在 GTEx/GEO/SenNet 上游结果范围内；其中 GTEx、GEO 缺口已在 12-31 补充运行中部分补齐（49.3%→59.5%、49.8%→57.6%，见 §8 第 3 步）。
+- 语境覆盖随去重上升（GTEx 35.4%→49.3%、GEO 35.8%→49.8%、SenNet 46.9%→64.2%），说明原先"覆盖偏低"有一部分是别名重复边造成的，剩余缺口来自观测位点不在 GTEx/GEO/SenNet 上游结果范围内；这部分缺口已在 12-31 补充运行中补齐到 59.5% / 67.9% / 69.0%（见 §8 第 3 步）。
 - 归一表重跑只改动 `RSK5`/`RSK-5` 两行，`kinase_family.csv`、`kinase_autophos_map.csv` 内容不变。
 
 ## 4. 当前形态与决定
@@ -149,8 +149,9 @@
 | `network/evaluate_expanded_sites.py` | 已新增并运行两次 | 离图验收；第二次已重建验收集、分组评估并输出 Gate 判定 |
 | `aging_analysis/gtex/gtex_extension_correlations.py` | 已新增并运行 | 扩展层 GTEx 补充相关，输出 `gtex_correlation_results_ext.csv` |
 | `aging_analysis/aging_analysis_step3_extension.py` | 已新增并运行 | 扩展层 GEO 补充评分，输出 `kinase_substrate_aging_scores_ext.csv` |
+| `aging_analysis/aging_analysis_step4_sennet_extension.py` | 已新增并运行 | 扩展层 SenNet 补充关系级共表达，输出 `sennet_relation_summary_ext.csv` |
 
-主要产物：`origin_data/expanded/site_universe.csv.gz`、`site_tiers.csv.gz`、`site_tiers_summary.json`、`site_windows.fasta`；`network/results/core_edges.csv.gz`、`core_network_summary.json`、`extension_edges.csv.gz`、`extension_sites.csv.gz`、`extension_summary.json`、`gtex_site_tissue.csv.gz`、`data_dictionary.md`、`eval_benchmark.csv`、`eval_replay.csv`、`evaluation_report.md`、`offgraph_site_summary.csv.gz`；补充运行产物 `aging_analysis/gtex/gtex_correlation_results_ext.csv`、`aging_analysis/step3_results/kinase_substrate_aging_scores_ext.csv`。中间产物不覆盖现有图、预测文件或基准结果。
+主要产物：`origin_data/expanded/site_universe.csv.gz`、`site_tiers.csv.gz`、`site_tiers_summary.json`、`site_windows.fasta`；`network/results/core_edges.csv.gz`、`core_network_summary.json`、`extension_edges.csv.gz`、`extension_sites.csv.gz`、`extension_summary.json`、`gtex_site_tissue.csv.gz`、`data_dictionary.md`、`eval_benchmark.csv`、`eval_replay.csv`、`evaluation_report.md`、`offgraph_site_summary.csv.gz`；补充运行产物 `aging_analysis/gtex/gtex_correlation_results_ext.csv`、`aging_analysis/step3_results/kinase_substrate_aging_scores_ext.csv`、`aging_analysis/step4_results/sennet_relation_summary_ext.csv`。中间产物不覆盖现有图、预测文件或基准结果。
 
 ## 7. Gate 结论
 
@@ -160,12 +161,12 @@
 
 1. **激酶名归一**：已完成（见 §3.5）。库内边 16,323 条（374 个库内激酶）已可直接做模型 vs 注释一致性比较；库外 2,414 条中 2,243 条是家族层面注释，需按 `FAMILY_*` 成员聚合后再比较，不当作具体激酶关系。
 2. **补全观测位点激酶注释**：B 层新增位点仅 1,752 个带标签，可引入 dbPTM 等来源补全。
-3. **补全扩展层语境覆盖**：GTEx、GEO 已完成（2026-12-31），SenNet 待执行。
+3. **补全扩展层语境覆盖**：已完成（2026-12-31），三处补充运行均已接入 `build_extension_layer.py` 并重建扩展层。
    - 根因：扩展层语境字段只是过滤拼接预计算证据，原始证据表按模型预测对生成；18,737 条边中约 6,800 条无对应证据行，覆盖率靠拼接提不动。
-   - GTEx：待补充 7,258 对 → 1,916 对算出相关（93,641 行 / 50 组织），边覆盖 49.3% → **59.5%**；3,723 对底物 EPSD 无 ENSG、105 个基因不在缓存矩阵内，未能覆盖（见 `docs/aging_step1_gtex_修正计划.md` §6）。
-   - GEO：待补充 7,162 对 → 3,384 对可评分，1,453 对获组织支持（支撑 ≥2 且组织一致 ≥0.7 的 160 对），边覆盖 49.8% → **57.6%**（见 `docs/geo_step3_修正计划.md` §8）。
-   - SenNet：待执行，口径见 `docs/sennet_step4_修正计划.md` §11。
-   - 共同约束：输出独立文件、不覆盖旧结果；两处证据尚未接入 `build_extension_layer.py`，`extension_summary.json` 里的覆盖率字段仍为旧值。
+   - GTEx：待补充 7,258 对 → 1,916 对算出相关（93,641 行 / 50 组织），边覆盖 49.3% → **59.5%**（非核心边 44.1%，核心重合边 68.3%）；3,723 对底物 EPSD 无 ENSG、105 个基因不在缓存矩阵内，未能覆盖（见 `docs/aging_step1_gtex_修正计划.md` §6）。
+   - GEO：待补充 7,162 对 → 3,384 对可评分，其中 1,453 对获组织支持（支撑 ≥2 且组织一致 ≥0.7 的 160 对），可评分覆盖 49.8% → **67.9%**（见 `docs/geo_step3_修正计划.md` §8）。
+   - SenNet：非家族人源关系 1,214 个待补充 → 574 个关系（556 个有 r），关系级覆盖 84.7% → 91.9%，边覆盖 64.2% → **69.0%**（见 `docs/sennet_step4_修正计划.md` §11）。
+   - 口径：输出独立文件、不覆盖旧结果；接入后 `extension_summary.json` 的 `gtex/geo/sennet_edge_coverage` 已更新为 0.5952 / 0.6787 / 0.6899。
 4. **（可选）S/T 按残基路由接入离图边**：路由规则预先声明、整体评估后，把 S/T 位点的离图完整路径边接入扩展层；Y 保持只用已知关系与外部证据。
 5. **查询与数据字典定稿**：核对 STY、来源和语境筛选，补版本记录。
 

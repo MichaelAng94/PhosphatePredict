@@ -33,6 +33,9 @@ UNIPROT_PHOSPHO = PROJECT_ROOT / 'prediction/uniprot_phosphorylation.tsv'
 EPSD_PAIRS = PROJECT_ROOT / 'origin_data/kinase_substrate_pairs_detailed.csv'
 PSP_PATH = PROJECT_ROOT / 'origin_data/PhosphoSitePlus.txt'
 CORE_EDGES = PROJECT_ROOT / 'network/results/core_edges.csv.gz'
+GTEX_EXT = PROJECT_ROOT / 'aging_analysis/gtex/gtex_correlation_results_ext.csv'
+GEO_EXT = PROJECT_ROOT / 'aging_analysis/step3_results/kinase_substrate_aging_scores_ext.csv'
+SENNET_EXT = PROJECT_ROOT / 'aging_analysis/step4_results/sennet_relation_summary_ext.csv'
 OUT_DIR = PROJECT_ROOT / 'network/results'
 
 log = logging.getLogger('extension')
@@ -101,6 +104,60 @@ def observed_relations(sites: pd.DataFrame) -> dict:
     return out, raw_map
 
 
+def gtex_evidence(core_sites: set) -> pd.DataFrame:
+    """GTEx 位点级摘要；把 12-31 补充运行的分组织结果并入后再聚合，口径同 build_signal_network。"""
+    agg, raw = bsn.gtex_site_tissue(core_sites)
+    if not GTEX_EXT.exists():
+        return agg
+    cols = ['kinase', 'substrate_epsd', 'position', 'tissue', 'correlation', 'p_value_adj',
+            'significant', 'n_samples']
+    ext = pd.read_csv(GTEX_EXT, usecols=cols)
+    key = list(zip(ext['kinase'], ext['substrate_epsd'], ext['position']))
+    ext = ext[[k in core_sites for k in key]].copy()
+    if ext.empty:
+        return agg
+    ext['significant'] = ext['significant'].astype(str).str.lower().eq('true')
+    log.info(f"GTEx 补充结果命中 {len(ext):,} 行，组织 {ext['tissue'].nunique()}")
+    g = pd.concat([raw, ext], ignore_index=True)
+    grp = g.groupby(['kinase', 'substrate_epsd', 'position'], sort=False)
+    out = pd.DataFrame({
+        'gtex_n_tissue': grp.size(),
+        'gtex_r_median': grp['correlation'].median(),
+        'gtex_n_sig': grp['significant'].sum(),
+    })
+    idx = grp['correlation'].apply(lambda s: s.abs().idxmax())
+    top = g.loc[idx, ['kinase', 'substrate_epsd', 'position', 'correlation', 'tissue']].set_index(
+        ['kinase', 'substrate_epsd', 'position'])
+    out['gtex_r_max_abs'] = top['correlation'].abs()
+    out['gtex_max_tissue'] = top['tissue']
+    return out.reset_index()
+
+
+def geo_evidence() -> pd.DataFrame:
+    """GEO 位点级证据；主评分与 12-31 补充评分合并，同一 (激酶, 位点) 以主评分为准。"""
+    geo = bsn.geo_site_evidence()
+    if not GEO_EXT.exists():
+        return geo
+    keep = ['kinase', 'site', 'n_supported', 'n_conflict', 'consistency', 'mean_r_prod',
+            'n_supported_tissue', 'consistency_tissue', 'total_score', 'in_aging_core']
+    ext = pd.read_csv(GEO_EXT, usecols=keep)
+    log.info(f"GEO 补充结果 {len(ext):,} 行")
+    ext = ext.rename(columns={c: f"geo_{c}" for c in keep if c not in ('kinase', 'site')})
+    return pd.concat([geo, ext], ignore_index=True).drop_duplicates(['kinase', 'site'])
+
+
+def sennet_evidence() -> pd.DataFrame:
+    """SenNet 关系级证据；主摘要与 12-31 补充关系合并，同一关系以主摘要为准。"""
+    senn = bsn.sennet_relation_evidence()
+    if not SENNET_EXT.exists():
+        return senn
+    ext = pd.read_csv(SENNET_EXT, usecols=['kinase_canon', 'substrate_gene', 'r', 'r_adj', 'sup', 'n', 'lit'])
+    log.info(f"SenNet 补充结果 {len(ext):,} 个关系")
+    ext = ext.rename(columns={'kinase_canon': 'kinase', 'r': 'sennet_r', 'r_adj': 'sennet_r_adj',
+                              'sup': 'sennet_sup', 'n': 'sennet_n', 'lit': 'lit_grade'})
+    return pd.concat([senn, ext], ignore_index=True).drop_duplicates(['kinase', 'substrate_gene'])
+
+
 def update_dictionary(summary: dict) -> None:
     path = OUT_DIR / 'data_dictionary.md'
     marker = '<!-- extension-section -->'
@@ -133,7 +190,7 @@ def update_dictionary(summary: dict) -> None:
 | n_kinase_labels | 该位点已知激酶注释条数 |
 | in_core_network / core_probability | 该激酶–位点对是否已在核心网络（probability ≥ 0.5）及其概率；空白表示不在核心网络 |
 | site_sources | 位点级来源串，含 KinoPlex / AFK 时说明该位点另有结构或外部方法支持 |
-| gtex_* / geo_* / sennet_* / lit_grade | 语境与文献证据，语义同 core_edges.csv.gz；缺失保持空白 |
+| gtex_* / geo_* / sennet_* / lit_grade | 语境与文献证据，语义同 core_edges.csv.gz；缺失保持空白。GTEx、GEO、SenNet 已并入 2026-12-31 补充运行（`gtex_correlation_results_ext.csv`、`kinase_substrate_aging_scores_ext.csv`、`sennet_relation_summary_ext.csv`），覆盖预测对之外的那部分扩展边 |
 
 ### extension_sites.csv.gz
 
@@ -182,10 +239,9 @@ def main() -> None:
     edges['in_core_network'] = edges['core_probability'].notna()
 
     core_sites = set(zip(edges['kinase'], edges['substrate_epsd'], edges['position']))
-    gtex_agg, _ = bsn.gtex_site_tissue(core_sites)
-    edges = edges.merge(gtex_agg, on=['kinase', 'substrate_epsd', 'position'], how='left')
-    edges = edges.merge(bsn.geo_site_evidence(), on=['kinase', 'site'], how='left')
-    edges = edges.merge(bsn.sennet_relation_evidence(), on=['kinase', 'substrate_gene'], how='left')
+    edges = edges.merge(gtex_evidence(core_sites), on=['kinase', 'substrate_epsd', 'position'], how='left')
+    edges = edges.merge(geo_evidence(), on=['kinase', 'site'], how='left')
+    edges = edges.merge(sennet_evidence(), on=['kinase', 'substrate_gene'], how='left')
     edges['lit_grade'] = edges['lit_grade'].fillna('').replace('na', '')
 
     gene = bsn.epsd_gene_map().rename(columns={'substrate_gene': 'gene_symbol'})

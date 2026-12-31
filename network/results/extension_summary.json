@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31 16:04:24",
+  "generated_at": "2026-12-31 18:34:11",
   "layer": "extension (observed sites + known relations + external evidence)",
   "includes_offgraph_edges": false,
   "n_sites": 47926,
@@ -43,7 +43,7 @@
     "B": 1
   },
   "pseudo_kinase_edges_dropped": 1072,
-  "gtex_edge_coverage": 0.4929,
-  "geo_edge_coverage": 0.4981,
-  "sennet_edge_coverage": 0.6422
+  "gtex_edge_coverage": 0.5952,
+  "geo_edge_coverage": 0.6787,
+  "sennet_edge_coverage": 0.6899
 }
