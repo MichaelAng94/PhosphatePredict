@@ -1,17 +1,20 @@
 {
-  "generated_at": "2026-12-31 11:21:18",
+  "generated_at": "2026-12-31 13:34:40",
   "prob_threshold": 0.5,
   "n_edges": 52310,
   "n_kinases": 354,
   "n_sites": 10735,
   "n_substrates": 3726,
-  "gene_symbol_coverage": 0.7577,
+  "gene_symbol_coverage": 0.9767,
   "gene_source_counts": {
     "epsd_map": 39028,
-    "unmapped": 12677,
+    "ortholog": 11458,
+    "unmapped": 1219,
     "hgnc": 605
   },
   "human_gene_mapped_edges": 39633,
+  "ortholog_gene_edges": 11458,
+  "gene_mapped_any_edges": 51091,
   "n_known_edges": 10440,
   "lit_grade_counts": {
     "": 52288,

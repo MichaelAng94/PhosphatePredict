@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-12-31 13:34:58",
+  "layer": "extension (observed sites + known relations + external evidence)",
+  "includes_offgraph_edges": false,
+  "n_sites": 47926,
+  "n_sites_by_tier": {
+    "B": 36572,
+    "A": 11354
+  },
+  "n_sites_residue": {
+    "S": 36944,
+    "T": 7566,
+    "Y": 3416
+  },
+  "n_sites_with_known_kinase": 12485,
+  "n_edges": 22153,
+  "n_kinases": 685,
+  "n_kinases_in_model_library": 359,
+  "n_edges_residue": {
+    "S": 14531,
+    "T": 4603,
+    "Y": 3019
+  },
+  "n_edges_in_core_network": 10174,
+  "known_sources_split": {
+    "PSP": 12134,
+    "EPSD": 20053,
+    "UniProt": 3262
+  },
+  "site_with_kinoplex_edges": 10784,
+  "site_with_afk_edges": 13868,
+  "gene_source_counts": {
+    "epsd_map": 17321,
+    "ortholog": 3807,
+    "hgnc": 839,
+    "unmapped": 186
+  },
+  "ortholog_gene_edges": 3807,
+  "lit_grade_counts": {
+    "": 22141,
+    "A": 11,
+    "B": 1
+  },
+  "pseudo_kinase_edges_dropped": 1072,
+  "gtex_edge_coverage": 0.3541,
+  "geo_edge_coverage": 0.3579,
+  "sennet_edge_coverage": 0.4689
+}

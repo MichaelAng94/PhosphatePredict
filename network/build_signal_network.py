@@ -71,10 +71,12 @@ def load_predictions(path: str, threshold: float) -> pd.DataFrame:
 
 
 def epsd_gene_map() -> pd.DataFrame:
-    """EPSD -> HGNC 符号：先用 mapping_epsd_to_gene 的已映射符号，
-    其余用 Total.fasta 头部的 UniProt accession 经 hgnc_complete_set 补齐（仅人类编码基因）。"""
+    """EPSD -> 基因符号：先取 mapping_epsd_to_gene 的已映射符号，其次用 Total.fasta 头部
+    UniProt accession 经 hgnc_complete_set 补齐（仅人类编码基因），最后用 Total.fasta
+    头部的基因名与 HGNC 符号比对，命中的记为同源映射（gene_source=ortholog）。"""
     base = pd.read_csv(EPSD_GENE_MAP, dtype=str)[['epsd_id', 'uniprot_id', 'gene_symbol']]
     epsd_to_uniprot = {e: u for e, u in zip(base['epsd_id'], base['uniprot_id']) if isinstance(u, str) and u}
+    epsd_to_header_gene = {}
 
     with open(PROJECT_ROOT / 'origin_data/Total.fasta') as f:
         for line in f:
@@ -82,7 +84,10 @@ def epsd_gene_map() -> pd.DataFrame:
                 parts = line[1:].split()[0].split('|')
                 if len(parts) >= 2 and parts[0] not in epsd_to_uniprot:
                     epsd_to_uniprot[parts[0]] = parts[1]
-    log.info(f"EPSD -> UniProt 覆盖 {len(epsd_to_uniprot):,} 个蛋白")
+                if len(parts) >= 3 and parts[2]:
+                    epsd_to_header_gene.setdefault(parts[0], parts[2])
+    log.info(f"EPSD -> UniProt 覆盖 {len(epsd_to_uniprot):,} 个蛋白；头部基因名 "
+             f"{len(epsd_to_header_gene):,} 个")
 
     hgnc = pd.read_csv(PROJECT_ROOT / 'origin_data/hgnc_complete_set.txt', sep='\t', dtype=str,
                        usecols=['symbol', 'uniprot_ids', 'locus_group'])
@@ -95,12 +100,21 @@ def epsd_gene_map() -> pd.DataFrame:
             acc_to_gene.setdefault(acc.strip(), sym)
     log.info(f"HGNC UniProt 索引 {len(acc_to_gene):,} 个 accession")
 
+    hgnc_symbols = set(hgnc['symbol'].dropna())
     curated = {e: g for e, g in zip(base['epsd_id'], base['gene_symbol']) if isinstance(g, str) and g}
     rows = []
     for epsd, acc in epsd_to_uniprot.items():
+        gene, source = curated.get(epsd, ''), 'epsd_map'
+        if not gene:
+            gene, source = acc_to_gene.get(acc, ''), 'hgnc'
+        if not gene:
+            raw = epsd_to_header_gene.get(epsd, '')
+            if raw and raw.upper() in hgnc_symbols:
+                gene, source = raw.upper(), 'ortholog'
         rows.append({'substrate_epsd': epsd,
-                     'substrate_gene': curated.get(epsd) or acc_to_gene.get(acc, ''),
-                     'gene_source': 'epsd_map' if epsd in curated else ('hgnc' if acc_to_gene.get(acc) else '')})
+                     'substrate_gene': gene or '',
+                     'gene_source': source if gene else '',
+                     'gene_is_ortholog': source == 'ortholog' and bool(gene)})
     return pd.DataFrame(rows)
 
 
@@ -179,7 +193,8 @@ def write_dictionary(path: Path, threshold: float) -> None:
 | kinase | 模型激酶节点名（建图归一后的规范名） |
 | substrate_epsd | 底物 EPSD 蛋白 ID |
 | substrate_gene | EPSD → HGNC 基因符号：先取 `origin_data/mapping_epsd_to_gene.csv`，其余用 `Total.fasta` 头部 UniProt accession 经 `hgnc_complete_set.txt` 补齐 |
-| gene_source / human_gene_mapped | 符号来源（epsd_map / hgnc / 空）；能否映射到人类编码基因。未映射者多为非人类 EPSD 蛋白，保留但标记 |
+| gene_source / human_gene_mapped | 符号来源（epsd_map / hgnc / ortholog / 空）；能否直接对应人类编码基因（epsd_map、hgnc）。ortholog 表示该蛋白为非人类 EPSD 蛋白，用 `Total.fasta` 头部基因名大写后与 HGNC 符号匹配推断的人类同源符号 |
+| gene_is_ortholog | 是否为上述推断的同源映射；这类边的基因符号与位点编号都不是人类原始记录，引用时需标注 |
 | position / residue / site | 位点编号、残基类型、`<EPSD>_<残基><编号>` 位点键 |
 | probability | 现有模型输出，不重算、不校准 |
 | is_known / known_sources | 是否出现在 EPSD 汇总或 PSP 的已知关系表中；来源列表 |
@@ -196,7 +211,8 @@ def write_dictionary(path: Path, threshold: float) -> None:
 
 - 核心边只来自现有预测文件；未加入新位点，未改动模型、图与 checkpoint。
 - GTEx 为独立共表达证据，GEO 为老化相关证据，SenNet 为肺单核共表达证据；三者语义不同，不合成总分。
-- `lit_grade` 只覆盖 13 条人工复核关系；其余核心边为 `na`，不代表无文献。
+- `lit_grade` 只覆盖 13 条人工复核关系，其余核心边为 `na`，不代表无文献。
+- `gene_source=ortholog` 的边来自非人类 EPSD 蛋白；同源符号仅用于检索对齐，不能当作人类位点。
 """
     path.write_text(text, encoding='utf-8')
 
@@ -215,7 +231,9 @@ def main() -> None:
 
     gene = epsd_gene_map()
     edges = edges.merge(gene, on='substrate_epsd', how='left')
-    log.info(f"基因符号覆盖 {edges['substrate_gene'].ne('').mean():.1%}")
+    edges['gene_is_ortholog'] = edges['gene_is_ortholog'].fillna(False)
+    log.info(f"基因符号覆盖 {edges['substrate_gene'].ne('').mean():.1%}；同源映射边 "
+             f"{int(edges['gene_is_ortholog'].sum()):,}")
 
     known = known_relation_index()
     key_pairs = list(zip(edges['kinase'], edges['site']))
@@ -230,6 +248,11 @@ def main() -> None:
     edges = edges.merge(geo_site_evidence(), on=['kinase', 'site'], how='left')
     edges = edges.merge(sennet_relation_evidence(), on=['kinase', 'substrate_gene'], how='left')
     edges['lit_grade'] = edges['lit_grade'].fillna('').replace('na', '')
+    ortho = edges['gene_is_ortholog'].astype(bool)
+    for c in ('sennet_r', 'sennet_r_adj', 'sennet_sup', 'sennet_n'):
+        if c in edges.columns:
+            edges.loc[ortho, c] = np.nan
+    edges.loc[ortho, 'lit_grade'] = ''
 
     edges = edges.sort_values('probability', ascending=False).reset_index(drop=True)
     edges_path = out_dir / 'core_edges.csv.gz'
@@ -253,6 +276,8 @@ def main() -> None:
         'gene_symbol_coverage': round(float(edges['substrate_gene'].ne('').mean()), 4),
         'gene_source_counts': edges['gene_source'].fillna('').replace('', 'unmapped').value_counts().to_dict(),
         'human_gene_mapped_edges': int(edges['human_gene_mapped'].sum()),
+        'ortholog_gene_edges': int(edges['gene_is_ortholog'].sum()),
+        'gene_mapped_any_edges': int(edges['substrate_gene'].ne('').sum()),
         'n_known_edges': int(edges['is_known'].sum()),
         'lit_grade_counts': edges['lit_grade'].value_counts(dropna=False).to_dict(),
         'residue_counts': edges['residue'].value_counts().to_dict(),

@@ -60,8 +60,8 @@ def add(acc, pos, res, source, kinase=''):
         return
     rec = UNIVERSE.setdefault((acc, pos, res), {'sources': set(), 'kinases': set()})
     rec['sources'].add(source)
-    if kinase:
-        rec['kinases'].add(str(kinase).strip())
+    if isinstance(kinase, str) and kinase.strip():
+        rec['kinases'].add(kinase.strip())
 
 
 def read_epsd_pairs():

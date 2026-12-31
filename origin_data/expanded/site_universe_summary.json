@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31 11:23:50",
+  "generated_at": "2026-12-31 13:24:37",
   "n_candidates": 451496,
   "n_accepted": 451226,
   "n_review": 244,
@@ -26,7 +26,7 @@
   },
   "n_in_old_graph": 11354,
   "n_new_sites": 439872,
-  "n_with_kinase_label": 47926,
+  "n_with_kinase_label": 13106,
   "n_kinoplex": 434939,
   "n_afk": 6692,
   "n_with_protein_feature": 451126,
