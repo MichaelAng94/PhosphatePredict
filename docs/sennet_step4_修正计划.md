@@ -180,3 +180,10 @@
 | KSEA（已知位点库） | 预测位点是否复现已知激酶–底物关系 | 否，独立诊断 |
 
 **不改与暂缓**：不重跑 step1–3，不并入 step3 评分，不改动下载原型脚本，不安装新依赖，不重下已缓存的 h5ad。
+
+## 11. 扩展层语境覆盖补充运行（2026-12-31 计划，待执行）
+
+- **背景**：step4 的关系级摘要（`sennet_relation_summary.csv`）按模型预测对的（规范激酶, 底物基因）生成；信号网络扩展层的观测已知关系边（18,737 条，见 `docs/site_expansion_network_plan.md` §3.5）约 6,800 条不在其中，SenNet 边覆盖率仅 64.2%。
+- **做法**：以 `network/results/extension_edges.csv.gz` 映射出的（规范激酶, 人源底物基因）对为补充输入，复用已缓存的肺单核表达矩阵重算关系级共表达（r、r_adj、sup、n）；ortholog 边按现行规则**不继承** SenNet 与文献等级，维持不变。
+- **输出**：写独立文件（如 `step4_results/sennet_relation_summary_ext.csv`），**不覆盖**现有摘要与首轮结果；文献等级仍只来自人工复核名单，不因补充运行扩大。
+- **接入**：`network/build_extension_layer.py` 按（激酶, 底物基因）合并 sennet_* 与 lit_grade 字段。

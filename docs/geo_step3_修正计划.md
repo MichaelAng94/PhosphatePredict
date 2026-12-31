@@ -317,3 +317,10 @@ GTEx 输入 2,021,054 行，映射后 1,146,760 行，聚合为 136,565 个激�
    - HMGN1：人 P05114（100 aa）/鼠 P18608（96 aa），95 个对齐对 → 鼠 S7↔人 S8、鼠 S20↔人 S21、鼠 S24↔人 S25；人编号 S7 为人特异插入的丝氨酸。但位点库以人编号收录 MSK1→S7、S21、S25（RegPhos），同工酶与编号问题解除（RegPhos 属推算型来源，弱于 PhosphoSitePlus 实验证据）。
    - VIM：人 P08670 与鼠 P20152 均 466 aa、比对无 gap，鼠 38Y/39S、71R/72S 与人同位同残基——经典"Ser38/Ser71"属其他物种/旧编号体系，人编号即 S39/S72。位点库以 PSP 收录 **ROCK1→S72**；S39 收录 Akt1、PAK_group、MAPKAPK2，S73 收录 PKACA、AurB，均无 ROCK1。
    - 结论：RPS6KA5–HMGN1 升 **A**（三个候选位点均有人编号 MSK1 收录）；ROCK1–VIM 关系级升 **A**，但精确只在 S72，S39/S73 属未收录的扩展位点；STK25–CCM2 维持 B。
+
+## 8. 扩展层语境覆盖补充运行（2026-12-31 计划，待执行）
+
+- **背景**：step3 评分输入是模型预测对（probability ≥ 0.5）；信号网络扩展层的观测已知关系边（18,737 条，见 `docs/site_expansion_network_plan.md` §3.5）约 6,800 条不在其中，GEO 位点级证据覆盖率仅 49.8%。
+- **做法**：以 `network/results/extension_edges.csv.gz` 为补充输入，按现行评分口径（18 个数据集分组、r_prod、consistency、总分权重）对扩展边打分；激酶名已由别名表归一，家族泛称边（`FAMILY_*`）跳过。
+- **输出**：写独立文件（如 `step3_results/kinase_substrate_aging_scores_ext.csv`），**不覆盖**现有评分与高信心名单；旧结果、阈值、白名单均不动，本次属新增范围而非重跑。
+- **接入**：`network/build_extension_layer.py` 按（激酶, 位点）合并 geo_* 字段。

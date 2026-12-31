@@ -66,3 +66,10 @@
 2. 复核 1414 个空 ENSG 和 17 个 ENSP 不一致记录，保留处理留痕。
 3. 三个大文件已忽略；raw CSV 的取消跟踪和 `.gitignore` 修改已暂存，提交前确认暂存区中的 raw 删除符合预期。
 4. 如需缩小运行规模，可改用 `kinase_substrate_high_conf.csv`；如需全组织结论，应调整 `max_tissues=30`。
+
+## 6. 扩展层语境覆盖补充运行（2026-12-31 计划，待执行）
+
+- **背景**：信号网络扩展层（`docs/site_expansion_network_plan.md` §3.5）现含观测已知关系边 18,737 条，其中约 6,800 条不在模型预测对内；step1 的 GTEx 相关表按预测对生成，这些边没有对应行，扩展层 GTEx 边覆盖率仅 49.3%，拼接提不动。
+- **做法**：以 `network/results/extension_edges.csv.gz`（规范激酶、底物 EPSD、位点）为补充输入，重跑分组织 Pearson 相关（口径不变：≥10 完整样本、组织内 BH-FDR、同基因配对跳过）。规范名沿用 `KinaseNamer`；家族泛称激酶（`FAMILY_*`，约 2,243 条边）无对应具体基因，跳过即可。
+- **输出**：写独立文件（如 `aging_analysis/gtex/gtex_correlation_results_ext.csv`），**不覆盖** `gtex_correlation_results*.csv` 旧结果；"不改旧输出、不重算旧范围"原则维持，本次属新增范围。
+- **接入**：`network/build_extension_layer.py` 读取补充文件合并进语境字段；完成后扩展层 GTEx 覆盖率理论上限接近核心层水平（受底物基因在 GTEx 表达矩阵中的覆盖限制）。
