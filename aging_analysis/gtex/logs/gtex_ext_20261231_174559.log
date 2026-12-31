@@ -1,0 +1,57 @@
+2026-12-31 17:45:59 [INFO] 日志文件: /mnt/d/PhosphatePredict/aging_analysis/gtex/logs/gtex_ext_20261231_174559.log
+2026-12-31 17:46:04 [INFO] 扩展边中的对: 16494，旧结果已覆盖: 9236
+2026-12-31 17:46:04 [INFO]   待补充: 7258 对
+2026-12-31 17:46:04 [INFO]   映射齐全: 2513 对（激酶 206 / 底物 878 个基因）
+2026-12-31 17:46:09 [INFO]   gtex_expression_matrix.csv: 11186 样本 / 913 基因 / 30 组织
+2026-12-31 17:46:11 [INFO]   Adipose_Subcutaneous: 1872 个有效结果
+2026-12-31 17:46:12 [INFO]   Adipose_Visceral_Omentum: 1881 个有效结果
+2026-12-31 17:46:13 [INFO]   Adrenal_Gland: 1864 个有效结果
+2026-12-31 17:46:15 [INFO]   Artery_Aorta: 1883 个有效结果
+2026-12-31 17:46:16 [INFO]   Artery_Coronary: 1880 个有效结果
+2026-12-31 17:46:18 [INFO]   Artery_Tibial: 1865 个有效结果
+2026-12-31 17:46:19 [INFO]   Bladder: 1885 个有效结果
+2026-12-31 17:46:20 [INFO]   Brain_Amygdala: 1876 个有效结果
+2026-12-31 17:46:22 [INFO]   Brain_Anterior_cingulate_cortex_BA24: 1862 个有效结果
+2026-12-31 17:46:23 [INFO]   Brain_Caudate_basal_ganglia: 1885 个有效结果
+2026-12-31 17:46:24 [INFO]   Brain_Cerebellar_Hemisphere: 1840 个有效结果
+2026-12-31 17:46:26 [INFO]   Brain_Cerebellum: 1845 个有效结果
+2026-12-31 17:46:27 [INFO]   Brain_Cortex: 1875 个有效结果
+2026-12-31 17:46:29 [INFO]   Brain_Frontal_Cortex_BA9: 1873 个有效结果
+2026-12-31 17:46:30 [INFO]   Brain_Hippocampus: 1884 个有效结果
+2026-12-31 17:46:31 [INFO]   Brain_Hypothalamus: 1883 个有效结果
+2026-12-31 17:46:33 [INFO]   Brain_Nucleus_accumbens_basal_ganglia: 1881 个有效结果
+2026-12-31 17:46:34 [INFO]   Brain_Putamen_basal_ganglia: 1865 个有效结果
+2026-12-31 17:46:35 [INFO]   Brain_Spinal_cord_cervical_c-1: 1891 个有效结果
+2026-12-31 17:46:37 [INFO]   Brain_Substantia_nigra: 1887 个有效结果
+2026-12-31 17:46:38 [INFO]   Breast_Mammary_Tissue: 1885 个有效结果
+2026-12-31 17:46:40 [INFO]   Cells_Cultured_fibroblasts: 1815 个有效结果
+2026-12-31 17:46:41 [INFO]   Cells_EBV-transformed_lymphocytes: 1785 个有效结果
+2026-12-31 17:46:42 [INFO]   Colon_Sigmoid: 1891 个有效结果
+2026-12-31 17:46:44 [INFO]   Colon_Transverse: 1900 个有效结果
+2026-12-31 17:46:45 [INFO]   Esophagus_Gastroesophageal_Junction: 1884 个有效结果
+2026-12-31 17:46:46 [INFO]   Esophagus_Mucosa: 1883 个有效结果
+2026-12-31 17:46:48 [INFO]   Esophagus_Muscularis: 1884 个有效结果
+2026-12-31 17:46:49 [INFO]   Heart_Atrial_Appendage: 1862 个有效结果
+2026-12-31 17:46:51 [INFO]   Heart_Left_Ventricle: 1802 个有效结果
+2026-12-31 17:46:55 [INFO]   gtex_expression_matrix.csv: 8280 样本 / 914 基因 / 20 组织
+2026-12-31 17:46:56 [INFO]   Kidney_Cortex: 1886 个有效结果
+2026-12-31 17:46:57 [INFO]   Liver: 1856 个有效结果
+2026-12-31 17:46:59 [INFO]   Lung: 1894 个有效结果
+2026-12-31 17:47:00 [INFO]   Minor_Salivary_Gland: 1884 个有效结果
+2026-12-31 17:47:01 [INFO]   Muscle_Skeletal: 1794 个有效结果
+2026-12-31 17:47:03 [INFO]   Nerve_Tibial: 1885 个有效结果
+2026-12-31 17:47:04 [INFO]   Ovary: 1882 个有效结果
+2026-12-31 17:47:06 [INFO]   Pancreas: 1874 个有效结果
+2026-12-31 17:47:07 [INFO]   Pituitary: 1894 个有效结果
+2026-12-31 17:47:08 [INFO]   Prostate: 1897 个有效结果
+2026-12-31 17:47:10 [INFO]   Skin_Not_Sun_Exposed_Suprapubic: 1889 个有效结果
+2026-12-31 17:47:11 [INFO]   Skin_Sun_Exposed_Lower_leg: 1890 个有效结果
+2026-12-31 17:47:13 [INFO]   Small_Intestine_Terminal_Ileum: 1906 个有效结果
+2026-12-31 17:47:14 [INFO]   Spleen: 1873 个有效结果
+2026-12-31 17:47:16 [INFO]   Stomach: 1898 个有效结果
+2026-12-31 17:47:17 [INFO]   Testis: 1913 个有效结果
+2026-12-31 17:47:18 [INFO]   Thyroid: 1887 个有效结果
+2026-12-31 17:47:20 [INFO]   Uterus: 1886 个有效结果
+2026-12-31 17:47:21 [INFO]   Vagina: 1893 个有效结果
+2026-12-31 17:47:22 [INFO]   Whole_Blood: 1792 个有效结果
+2026-12-31 17:47:24 [INFO] 结果已保存: /mnt/d/PhosphatePredict/aging_analysis/gtex/gtex_correlation_results_ext.csv，93641 行 / 50 组织，显著 65157，覆盖对 1916

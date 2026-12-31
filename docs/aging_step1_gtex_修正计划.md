@@ -67,9 +67,11 @@
 3. 三个大文件已忽略；raw CSV 的取消跟踪和 `.gitignore` 修改已暂存，提交前确认暂存区中的 raw 删除符合预期。
 4. 如需缩小运行规模，可改用 `kinase_substrate_high_conf.csv`；如需全组织结论，应调整 `max_tissues=30`。
 
-## 6. 扩展层语境覆盖补充运行（2026-12-31 计划，待执行）
+## 6. 扩展层语境覆盖补充运行（2026-12-31 已完成）
 
-- **背景**：信号网络扩展层（`docs/site_expansion_network_plan.md` §3.5）现含观测已知关系边 18,737 条，其中约 6,800 条不在模型预测对内；step1 的 GTEx 相关表按预测对生成，这些边没有对应行，扩展层 GTEx 边覆盖率仅 49.3%，拼接提不动。
-- **做法**：以 `network/results/extension_edges.csv.gz`（规范激酶、底物 EPSD、位点）为补充输入，重跑分组织 Pearson 相关（口径不变：≥10 完整样本、组织内 BH-FDR、同基因配对跳过）。规范名沿用 `KinaseNamer`；家族泛称激酶（`FAMILY_*`，约 2,243 条边）无对应具体基因，跳过即可。
-- **输出**：写独立文件（如 `aging_analysis/gtex/gtex_correlation_results_ext.csv`），**不覆盖** `gtex_correlation_results*.csv` 旧结果；"不改旧输出、不重算旧范围"原则维持，本次属新增范围。
-- **接入**：`network/build_extension_layer.py` 读取补充文件合并进语境字段；完成后扩展层 GTEx 覆盖率理论上限接近核心层水平（受底物基因在 GTEx 表达矩阵中的覆盖限制）。
+- **背景**：信号网络扩展层（`docs/site_expansion_network_plan.md` §3.5）含观测已知关系边 18,737 条，约 6,800 条不在模型预测对内；旧 GTEx 相关表按预测对生成，这些边没有对应行，扩展层 GTEx 边覆盖率仅 49.3%。
+- **做法**：`aging_analysis/gtex/gtex_extension_correlations.py` 读 `network/results/extension_edges.csv.gz`，跳过 `FAMILY_*` 与旧结果已覆盖的 9,236 对后，用 `data/` 下已缓存的两个表达矩阵（30 + 20 组织）和 `kinase_gencode_mapping.csv` / `substrate_gencode_mapping.csv` 在内存中按原口径计算（≥10 完整样本、组织内 BH-FDR、同基因配对跳过），不重读 BED、不落 raw/matrix 中间文件。
+- **结果**：待补充 7,258 对 → 激酶与底物映射齐全 2,513 对 → `gtex_correlation_results_ext.csv` 93,641 行 / 1,916 对 / 50 组织；显著 65,157（69.6%），平均 r 0.076，中位样本 298，与旧结果（68.5% / 68.9%）同量级。
+- **覆盖提升**：非家族扩展对 56.0%（9,236/16,494）→ 67.6%（11,152/16,494）；按 18,737 条全边口径 49.3% → 59.5%。
+- **未覆盖原因**：3,723 对的底物 EPSD 在 `substrate_gencode_mapping.csv` 中无 ENSG（多为 KinoPlex/AFK 新增位点），另有 105 个基因不在缓存矩阵内；补齐需重建底物 ENSG 映射或重提取 BED，本次未做，映射口径不变。
+- **待接入**：`network/build_extension_layer.py` 尚未读取补充文件，`extension_summary.json` 的 `gtex_edge_coverage` 仍为 0.4929。

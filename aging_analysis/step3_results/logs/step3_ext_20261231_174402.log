@@ -1,0 +1,6 @@
+2026-12-31 17:44:02 [INFO] 日志文件: /mnt/d/PhosphatePredict/aging_analysis/step3_results/logs/step3_ext_20261231_174402.log
+2026-12-31 17:44:02 [INFO] 扩展边对: 46190，旧评分已覆盖: 39028，待补充: 7162
+2026-12-31 17:44:03 [INFO] step2 组: 21（数据集 18 个，白名单 18，排除 GSE61260）
+2026-12-31 17:44:03 [INFO] 可评分对: 3384
+2026-12-31 17:44:03 [INFO] 评分完成: 3384 对，supported(≥1 组): 1453
+2026-12-31 17:44:03 [INFO] 结果已保存: /mnt/d/PhosphatePredict/aging_analysis/step3_results/kinase_substrate_aging_scores_ext.csv，7162 对 / 3384 可评分，supported(≥1 组) 1453，中位总分 0.000

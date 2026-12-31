@@ -318,9 +318,10 @@ GTEx 输入 2,021,054 行，映射后 1,146,760 行，聚合为 136,565 个激�
    - VIM：人 P08670 与鼠 P20152 均 466 aa、比对无 gap，鼠 38Y/39S、71R/72S 与人同位同残基——经典"Ser38/Ser71"属其他物种/旧编号体系，人编号即 S39/S72。位点库以 PSP 收录 **ROCK1→S72**；S39 收录 Akt1、PAK_group、MAPKAPK2，S73 收录 PKACA、AurB，均无 ROCK1。
    - 结论：RPS6KA5–HMGN1 升 **A**（三个候选位点均有人编号 MSK1 收录）；ROCK1–VIM 关系级升 **A**，但精确只在 S72，S39/S73 属未收录的扩展位点；STK25–CCM2 维持 B。
 
-## 8. 扩展层语境覆盖补充运行（2026-12-31 计划，待执行）
+## 8. 扩展层语境覆盖补充运行（2026-12-31 已完成）
 
 - **背景**：step3 评分输入是模型预测对（probability ≥ 0.5）；信号网络扩展层的观测已知关系边（18,737 条，见 `docs/site_expansion_network_plan.md` §3.5）约 6,800 条不在其中，GEO 位点级证据覆盖率仅 49.8%。
-- **做法**：以 `network/results/extension_edges.csv.gz` 为补充输入，按现行评分口径（18 个数据集分组、r_prod、consistency、总分权重）对扩展边打分；激酶名已由别名表归一，家族泛称边（`FAMILY_*`）跳过。
-- **输出**：写独立文件（如 `step3_results/kinase_substrate_aging_scores_ext.csv`），**不覆盖**现有评分与高信心名单；旧结果、阈值、白名单均不动，本次属新增范围而非重跑。
-- **接入**：`network/build_extension_layer.py` 按（激酶, 位点）合并 geo_* 字段。
+- **做法**：`aging_analysis/aging_analysis_step3_extension.py` 读 `extension_edges.csv.gz`，跳过 `FAMILY_*` 与旧评分已覆盖的 39,028 对，直接复用本脚本的 `load_step2_results` 与 `score_pairs`，数据集分组、`r_prod`、一致性、总分权重与主流程完全一致。
+- **结果**：待补充 7,162 对，底物可映射 3,384 对 → `step3_results/kinase_substrate_aging_scores_ext.csv`；supported ≥1 组 1,453 对，其中支撑 ≥2 且组织一致 ≥0.7 的 160 对（主结果同口径 1,402/39,028）；最高分位点均为自磷酸化边（MAPKAPK2-T338、MAPK1-T185、SRC-Y216）。
+- **覆盖提升**：约 49.8% → 57.6%（新增 1,453 对获得 GEO 支持）。
+- **待接入**：`network/build_extension_layer.py` 尚未按（激酶, 位点）合并 `geo_*` 字段。
