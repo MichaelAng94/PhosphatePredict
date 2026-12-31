@@ -72,7 +72,7 @@ def observed_relations(sites: pd.DataFrame) -> dict:
             if site_key in valid:
                 PSEUDO_KINASES_DROPPED[0] += 1
             return
-        kin = namer.canonical(kinase, semantics='symbol')
+        kin = namer.canonical(kinase, semantics='kinbase')
         if kin and site_key in valid:
             out.setdefault((kin, site_key), set()).add(source)
             raw_map.setdefault((kin, site_key), set()).add(str(kinase).strip())
@@ -125,7 +125,7 @@ def update_dictionary(summary: dict) -> None:
 
 | 字段 | 含义 |
 |---|---|
-| kinase / kinase_raw / in_model_library | 已知关系里的激酶规范名（`KinaseNamer` 归一）；来源库原始写法；是否属于模型激酶库。未命中别名表的写法（如 `Aurora A`、`PKB/AKT1`）保留原样，可据 kinase_raw 回溯 |
+| kinase / kinase_raw / in_model_library | 已知关系里的激酶规范名（`KinaseNamer` 按 KinBase 语义归一，与 PSP/EPSD/UniProt 注释的命名习惯一致）；来源库原始写法；是否属于模型激酶库。泛称（`PKA_GROUP`、`PKC`、`AMPK` 等）归一为家族节点 `FAMILY_*`，不代表某个具体激酶；未命中别名表的写法保留原样，可据 kinase_raw 回溯 |
 | substrate_epsd / substrate_gene / gene_source / gene_is_ortholog | 底物 EPSD 蛋白、基因符号与来源（epsd_map / hgnc / ortholog / 空）；ortholog 为非人类蛋白按 `Total.fasta` 头部基因名匹配 HGNC 推断的同源符号 |
 | position / residue / site | 位点编号、残基类型、`<EPSD>_<残基><编号>` 位点键 |
 | site_tier / in_old_graph | 位点层级与是否在旧图内 |
@@ -149,44 +149,9 @@ n_known_kinases, in_extension_edges, has_protein_feature`。
 - 位点带激酶标签仅说明存在注释，不代表全部激酶关系已知。
 - `gene_source=ortholog` 的边不继承 SenNet 与文献等级（人类肺共表达与人工资讯不适用于非人类同源蛋白），其余语境字段照常。
 - 来源库里的 `AUTOCATALYSIS` 等非激酶写法不入边（本层剔除 {summary['pseudo_kinase_edges_dropped']:,} 条来源记录）。
-- 离图模型边（`offgraph_*`）产出但未接入本层，见 `evaluation_report.md` 与 `VERSION.md`。
+- 离图模型边（`offgraph_*`）产出但未接入本层，见 `evaluation_report.md`。
 """
     path.write_text(base + '\n\n' + text, encoding='utf-8')
-
-
-def write_version(summary: dict) -> None:
-    import subprocess
-
-    def rows_of(p: Path) -> str:
-        if not p.exists():
-            return '-'
-        try:
-            n = sum(len(c) for c in pd.read_csv(p, chunksize=200_000, usecols=[0])) if p.suffix == '.gz' else '-'
-        except Exception:
-            n = '-'
-        return f'{n:,}' if isinstance(n, int) else n
-
-    try:
-        commit = subprocess.run(['git', '-C', str(PROJECT_ROOT), 'rev-parse', '--short', 'HEAD'],
-                                capture_output=True, text=True, timeout=30).stdout.strip() or '-'
-    except Exception:
-        commit = '-'
-
-    lines = [f"# 信号网络版本记录（{summary['generated_at']}）", '',
-             f'- git 提交：`{commit}`',
-             '- 模型与图：未改动；checkpoint `model/best_joint_model_trans_20261208_165902.pt`',
-             '- 首轮离图模型边未接入（Gate 未通过）', '',
-             '| 产物 | 行数 | 修改时间 |', '|---|---|---|']
-    for name in ('core_edges.csv.gz', 'gtex_site_tissue.csv.gz', 'extension_edges.csv.gz',
-                 'extension_sites.csv.gz', 'offgraph_edges.csv.gz', 'offgraph_site_summary.csv.gz'):
-        p = OUT_DIR / name
-        mt = datetime.fromtimestamp(p.stat().st_mtime).strftime('%Y-%m-%d %H:%M') if p.exists() else '-'
-        lines.append(f'| `network/results/{name}` | {rows_of(p)} | {mt} |')
-    for name in ('site_universe.csv.gz', 'site_tiers.csv.gz'):
-        p = PROJECT_ROOT / 'origin_data/expanded' / name
-        mt = datetime.fromtimestamp(p.stat().st_mtime).strftime('%Y-%m-%d %H:%M') if p.exists() else '-'
-        lines.append(f'| `origin_data/expanded/{name}` | {rows_of(p)} | {mt} |')
-    (OUT_DIR / 'VERSION.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
 def main() -> None:
@@ -285,7 +250,6 @@ def main() -> None:
     (OUT_DIR / 'extension_summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2),
                                                     encoding='utf-8')
     update_dictionary(summary)
-    write_version(summary)
     log.info(f"扩展层边 {len(edges):,}（激酶 {summary['n_kinases']}，位点 {len(sites_out):,}）；"
              f"其中落在核心网络 {summary['n_edges_in_core_network']:,}")
     log.info(f"输出 {OUT_DIR}；日志 {LOG_PATH}")

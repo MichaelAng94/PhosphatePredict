@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31 13:34:58",
+  "generated_at": "2026-12-31 16:04:24",
   "layer": "extension (observed sites + known relations + external evidence)",
   "includes_offgraph_edges": false,
   "n_sites": 47926,
@@ -13,36 +13,37 @@
     "Y": 3416
   },
   "n_sites_with_known_kinase": 12485,
-  "n_edges": 22153,
-  "n_kinases": 685,
-  "n_kinases_in_model_library": 359,
+  "n_edges": 18737,
+  "n_kinases": 478,
+  "n_kinases_in_model_library": 374,
   "n_edges_residue": {
-    "S": 14531,
-    "T": 4603,
-    "Y": 3019
+    "S": 11975,
+    "T": 3878,
+    "Y": 2884
   },
-  "n_edges_in_core_network": 10174,
+  "n_edges_in_core_network": 11944,
   "known_sources_split": {
-    "PSP": 12134,
-    "EPSD": 20053,
+    "PSP": 12119,
+    "EPSD": 17237,
     "UniProt": 3262
   },
-  "site_with_kinoplex_edges": 10784,
-  "site_with_afk_edges": 13868,
+  "site_with_kinoplex_edges": 8617,
+  "site_with_afk_edges": 10974,
   "gene_source_counts": {
-    "epsd_map": 17321,
-    "ortholog": 3807,
-    "hgnc": 839,
-    "unmapped": 186
+    "epsd_map": 14225,
+    "ortholog": 3533,
+    "hgnc": 799,
+    "unmapped": 180
   },
-  "ortholog_gene_edges": 3807,
+  "ortholog_gene_edges": 3533,
   "lit_grade_counts": {
-    "": 22141,
+    "": 18723,
     "A": 11,
+    "D": 2,
     "B": 1
   },
   "pseudo_kinase_edges_dropped": 1072,
-  "gtex_edge_coverage": 0.3541,
-  "geo_edge_coverage": 0.3579,
-  "sennet_edge_coverage": 0.4689
+  "gtex_edge_coverage": 0.4929,
+  "geo_edge_coverage": 0.4981,
+  "sennet_edge_coverage": 0.6422
 }

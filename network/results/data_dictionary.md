@@ -30,11 +30,10 @@
 - `lit_grade` 只覆盖 13 条人工复核关系，其余核心边为 `na`，不代表无文献。
 - `gene_source=ortholog` 的边来自非人类 EPSD 蛋白；同源符号仅用于检索对齐，不能当作人类位点。
 
-
 <!-- extension-section -->
 ## 扩展层（extension_edges.csv.gz / extension_sites.csv.gz）
 
-生成脚本：`network/build_extension_layer.py`；生成时间 2026-12-31 13:34:58。
+生成脚本：`network/build_extension_layer.py`；生成时间 2026-12-31 16:04:24。
 扩展层按计划 §4.2 只包含观测位点、已知关系与外部方法/语境证据，**不包含离图模型边**。
 
 ### 位点层级（origin_data/expanded/site_tiers.csv.gz）
@@ -49,7 +48,7 @@
 
 | 字段 | 含义 |
 |---|---|
-| kinase / kinase_raw / in_model_library | 已知关系里的激酶规范名（`KinaseNamer` 归一）；来源库原始写法；是否属于模型激酶库。未命中别名表的写法（如 `Aurora A`、`PKB/AKT1`）保留原样，可据 kinase_raw 回溯 |
+| kinase / kinase_raw / in_model_library | 已知关系里的激酶规范名（`KinaseNamer` 按 KinBase 语义归一，与 PSP/EPSD/UniProt 注释的命名习惯一致）；来源库原始写法；是否属于模型激酶库。泛称（`PKA_GROUP`、`PKC`、`AMPK` 等）归一为家族节点 `FAMILY_*`，不代表某个具体激酶；未命中别名表的写法保留原样，可据 kinase_raw 回溯 |
 | substrate_epsd / substrate_gene / gene_source / gene_is_ortholog | 底物 EPSD 蛋白、基因符号与来源（epsd_map / hgnc / ortholog / 空）；ortholog 为非人类蛋白按 `Total.fasta` 头部基因名匹配 HGNC 推断的同源符号 |
 | position / residue / site | 位点编号、残基类型、`<EPSD>_<残基><编号>` 位点键 |
 | site_tier / in_old_graph | 位点层级与是否在旧图内 |
@@ -68,9 +67,9 @@ n_known_kinases, in_extension_edges, has_protein_feature`。
 ### 口径
 
 - 观测位点 47,926 个，其中 12,485 个至少有一条已知关系；
-  已知关系边 22,153 条，涉及 685 个激酶（模型库内 359 个）。
+  已知关系边 18,737 条，涉及 478 个激酶（模型库内 374 个）。
 - KinoPlex、AFK 只作为位点级证据，不产生激酶关系、不与模型概率合成总分。
 - 位点带激酶标签仅说明存在注释，不代表全部激酶关系已知。
 - `gene_source=ortholog` 的边不继承 SenNet 与文献等级（人类肺共表达与人工资讯不适用于非人类同源蛋白），其余语境字段照常。
 - 来源库里的 `AUTOCATALYSIS` 等非激酶写法不入边（本层剔除 1,072 条来源记录）。
-- 离图模型边（`offgraph_*`）产出但未接入本层，见 `evaluation_report.md` 与 `VERSION.md`。
+- 离图模型边（`offgraph_*`）产出但未接入本层，见 `evaluation_report.md`。

@@ -1,8 +1,0 @@
-2026-12-31 11:38:18,955 - INFO - checkpoint 缺键 ['struct_gate']；多余键 []
-graph kinases 412 sites 11826
-图内(正确前向): n=11826 rho中位=0.602 top5=0.540
-old with windows 11354
-old with feats 11354
-raw vs post 表示余弦 0.648542582988739
-离图(仅投影+motif): n=11354 rho中位=0.160 top5=0.059
-离图(单token Transformer + norm): n=11354 rho中位=0.171 top5=0.023

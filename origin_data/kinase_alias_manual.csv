@@ -121,3 +121,13 @@ DEPENDENT ON Y-167,,other,,,,同上
 HOST,,other,,,,同上
 ALTERNATE,,other,,,,同上
 CSNK2B,,group,,CK2,,CK2 beta 是调节亚基，以它命名的注释按 CK2 全酶处理
+PKC,,group,,PKC,,蛋白激酶 C 家族泛称，未指定亚型
+AMPK,,group,,AMPK,,AMPK 全酶泛称，未区分 PRKAA1 / PRKAA2 催化亚基
+CK1,,group,,CK1,,CK1 家族泛称，未区分 CSNK1A1 / CSNK1D / CSNK1E
+CAMK2,,group,,CAMK2,,CaMKII 泛称，未区分 CAMK2A / CAMK2B / CAMK2D / CAMK2G
+PKB,,group,,PKB,,PKB/Akt 泛称，未区分 AKT1 / AKT2 / AKT3
+PKD,,group,,PKD,,PKD 泛称，未区分 PRKD1 / PRKD2 / PRKD3
+SRC-TYPE,,group,,SRC,,Src 型非受体酪氨酸激酶泛称
+RSK5,RPS6KA5,kinase,,,,KinBase 名 RSK5 的现用符号是 RPS6KA5
+RSK-5,RPS6KA5,kinase,,,,同上
+CAK,CDK7,kinase,,,,CDK 激活激酶；HGNC 中 DDR1 旧名 CAK 指另一个基因

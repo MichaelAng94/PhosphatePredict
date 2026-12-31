@@ -39,7 +39,7 @@ PKACA 与 PRKACA…），只做大写归一会把同一个蛋白拆成多个节�
 
 输入（origin_data/）：HGNC 完整表、kinase_family.xls（Manning 2002）、kinase_alias_manual.csv、
 kinase_family_groups.csv、三个激酶序列 FASTA、fetch_report.csv、kinase_substrate_pairs_detailed.csv，
-以及 PPI 表。
+以及 PPI 表、PhosphoSitePlus.txt、prediction/uniprot_phosphorylation.tsv（注释库激酶名）。
 输出：origin_data/kinase_alias_map.csv、origin_data/kinase_family.csv、origin_data/kinase_autophos_map.csv
 
 用法（项目根目录）:
@@ -71,6 +71,8 @@ FAMILY_GROUPS_CSV = DATA / "kinase_family_groups.csv"   # group_key, members, no
 KSR_CSV = DATA / "kinase_substrate_pairs_detailed.csv"
 PPI_CSV = PROJECT_ROOT / "PPI/kinase_ppi_network.csv"
 FETCH_REPORT = DATA / "fetch_report.csv"
+# 注释库里的激酶名（PhosphoSitePlus、UniProt MOD_RES）同样要入表，否则归一表覆盖不到
+ANNOT_TSVS = [DATA / "PhosphoSitePlus.txt", PROJECT_ROOT / "prediction/uniprot_phosphorylation.tsv"]
 FASTAS = [DATA / "kinase_sequences.fasta",
           DATA / "kinase_sequences_uniprot.fasta",
           DATA / "kinase_sequences_out.fasta"]
@@ -361,7 +363,11 @@ def main():
     autophos.to_csv(out_autophos, index=False)
     ppi = pd.read_csv(PPI_CSV, dtype=str).fillna("")
     ppi_names = set(ppi["preferredName_A"].map(upper)) | set(ppi["preferredName_B"].map(upper))
-    raw_names = sorted(set(n_edges) | ppi_names | set(seqs))
+    ann_names = set()
+    for path in ANNOT_TSVS:
+        if Path(path).exists():
+            ann_names |= {upper(x) for x in pd.read_csv(path, sep="\t", dtype=str, usecols=["Kinase"])["Kinase"]}
+    raw_names = sorted((set(n_edges) | ppi_names | set(seqs) | ann_names) - {""})
 
     fetch_acc = {}
     if FETCH_REPORT.exists():
