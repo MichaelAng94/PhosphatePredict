@@ -20,3 +20,4 @@ aging_analysis/gtex/gtex_correlation_results_extra.csv
 aging_analysis/gtex/data/extra/
 aging_analysis/sennet_data/
 aging_analysis/step4_results/sennet_pair_coexpression.csv
+network/results/offgraph_edges.csv.gz

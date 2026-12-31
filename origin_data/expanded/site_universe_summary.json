@@ -1,0 +1,41 @@
+{
+  "generated_at": "2026-12-31 11:23:50",
+  "n_candidates": 451496,
+  "n_accepted": 451226,
+  "n_review": 244,
+  "status_counts": {
+    "accepted": 451226,
+    "review": 244,
+    "excluded": 26
+  },
+  "exclusion_reason_counts": {
+    "accepted": 451226,
+    "residue_mismatch": 244,
+    "no_sequence": 15,
+    "position_out_of_range": 11
+  },
+  "residue_counts_all": {
+    "S": 310897,
+    "T": 136964,
+    "Y": 3635
+  },
+  "residue_counts_accepted": {
+    "S": 310681,
+    "T": 136932,
+    "Y": 3613
+  },
+  "n_in_old_graph": 11354,
+  "n_new_sites": 439872,
+  "n_with_kinase_label": 47926,
+  "n_kinoplex": 434939,
+  "n_afk": 6692,
+  "n_with_protein_feature": 451126,
+  "source_hits": {
+    "PSP": 9295,
+    "EPSD": 11795,
+    "UniProt": 40806,
+    "KinoPlex": 434939,
+    "AFK": 6692
+  },
+  "n_proteins": 19391
+}

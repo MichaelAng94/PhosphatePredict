@@ -1,0 +1,9 @@
+{
+  "generated_at": "2026-12-31 11:50:37",
+  "n_kinase": 376,
+  "anchor_spearman_median": 0.9997928777019018,
+  "n_replay_sites": 11354,
+  "replay_spearman_median": 0.6179104915627293,
+  "replay_top5_overlap_mean": 0.09890787387704773,
+  "n_benchmark_sites": 441
+}

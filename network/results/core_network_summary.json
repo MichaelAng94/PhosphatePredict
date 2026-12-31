@@ -1,0 +1,31 @@
+{
+  "generated_at": "2026-12-31 11:21:18",
+  "prob_threshold": 0.5,
+  "n_edges": 52310,
+  "n_kinases": 354,
+  "n_sites": 10735,
+  "n_substrates": 3726,
+  "gene_symbol_coverage": 0.7577,
+  "gene_source_counts": {
+    "epsd_map": 39028,
+    "unmapped": 12677,
+    "hgnc": 605
+  },
+  "human_gene_mapped_edges": 39633,
+  "n_known_edges": 10440,
+  "lit_grade_counts": {
+    "": 52288,
+    "A": 13,
+    "D": 8,
+    "B": 1
+  },
+  "residue_counts": {
+    "S": 28692,
+    "Y": 12844,
+    "T": 10774
+  },
+  "gtex_edge_coverage": 0.7023,
+  "geo_edge_coverage": 0.7461,
+  "sennet_edge_coverage": 0.7413,
+  "gtex_tissue_rows": 1748253
+}

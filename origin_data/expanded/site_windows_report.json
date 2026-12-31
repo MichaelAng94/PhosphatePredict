@@ -1,0 +1,10 @@
+{
+  "generated_at": "2026-12-31 11:25:48",
+  "flank": 15,
+  "n_written": 439872,
+  "n_padded": 30623,
+  "n_center_mismatch": 0,
+  "n_no_sequence": 0,
+  "include_old": false,
+  "output": "/mnt/d/PhosphatePredict/origin_data/expanded/site_windows.fasta"
+}

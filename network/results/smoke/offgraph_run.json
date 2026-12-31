@@ -1,0 +1,19 @@
+{
+  "generated_at": "2026-12-31 11:25:57",
+  "ckpt": "/mnt/d/PhosphatePredict/model/best_joint_model_trans_20261208_165902.pt",
+  "n_kinase_scored": 376,
+  "n_sites_requested": 500,
+  "n_sites_scored": 500,
+  "n_sites_missing_feature": 0,
+  "topk": 10,
+  "n_edges": 5000,
+  "elapsed_sec": 0.6,
+  "gates": {
+    "bilinear_gate": -0.2145722359418869,
+    "prior_weight": -0.6120908260345459,
+    "kl_gate": 0.16686606407165527,
+    "struct_gate": 0.0,
+    "retrieval_gate": -0.08213549852371216
+  },
+  "note": "offgraph_score 不含 HGT、全局 Transformer、KL、结构可及性与检索谱先验，不等价于模型概率"
+}
