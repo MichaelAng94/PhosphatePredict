@@ -1,9 +1,124 @@
 {
-  "generated_at": "2026-12-31 11:50:37",
+  "generated_at": "2026-12-31 15:15:25",
+  "spec": "docs/site_expansion_network_plan.md §5.4",
   "n_kinase": 376,
+  "n_anchor_sites": 11354,
   "anchor_spearman_median": 0.9997928777019018,
-  "n_replay_sites": 11354,
-  "replay_spearman_median": 0.6179104915627293,
-  "replay_top5_overlap_mean": 0.09890787387704773,
-  "n_benchmark_sites": 441
+  "n_benchmark_sites": 774,
+  "benchmark_group_sizes": {
+    "overlap_kinoplex": 393,
+    "no_kinoplex": 381
+  },
+  "benchmark_residue": {
+    "S": 519,
+    "T": 142,
+    "Y": 113
+  },
+  "gate_verdicts": {
+    "no_kinoplex/ALL/offgraph": {
+      "ap": 0.0446,
+      "seq_only_ap": 0.041,
+      "pass": true
+    },
+    "no_kinoplex/ALL/protein_only": {
+      "ap": 0.0415,
+      "seq_only_ap": 0.041,
+      "pass": true
+    },
+    "no_kinoplex/ALL/seq_only": {
+      "ap": 0.041,
+      "seq_only_ap": 0.041,
+      "pass": true
+    },
+    "no_kinoplex/S/offgraph": {
+      "ap": 0.0364,
+      "seq_only_ap": 0.0127,
+      "pass": true
+    },
+    "no_kinoplex/S/protein_only": {
+      "ap": 0.0373,
+      "seq_only_ap": 0.0127,
+      "pass": true
+    },
+    "no_kinoplex/S/seq_only": {
+      "ap": 0.0127,
+      "seq_only_ap": 0.0127,
+      "pass": true
+    },
+    "no_kinoplex/T/offgraph": {
+      "ap": 0.1313,
+      "seq_only_ap": 0.0411,
+      "pass": true
+    },
+    "no_kinoplex/T/protein_only": {
+      "ap": 0.1305,
+      "seq_only_ap": 0.0411,
+      "pass": true
+    },
+    "no_kinoplex/T/seq_only": {
+      "ap": 0.0411,
+      "seq_only_ap": 0.0411,
+      "pass": true
+    },
+    "no_kinoplex/Y/offgraph": {
+      "ap": 0.0213,
+      "seq_only_ap": 0.0953,
+      "pass": false
+    },
+    "no_kinoplex/Y/protein_only": {
+      "ap": 0.0095,
+      "seq_only_ap": 0.0953,
+      "pass": false
+    },
+    "no_kinoplex/Y/seq_only": {
+      "ap": 0.0953,
+      "seq_only_ap": 0.0953,
+      "pass": true
+    },
+    "overlap_kinoplex/ALL/offgraph": {
+      "ap": 0.1058,
+      "seq_only_ap": 0.0707,
+      "pass": true
+    },
+    "overlap_kinoplex/ALL/protein_only": {
+      "ap": 0.0949,
+      "seq_only_ap": 0.0707,
+      "pass": true
+    },
+    "overlap_kinoplex/ALL/seq_only": {
+      "ap": 0.0707,
+      "seq_only_ap": 0.0707,
+      "pass": true
+    },
+    "overlap_kinoplex/S/offgraph": {
+      "ap": 0.0918,
+      "seq_only_ap": 0.0753,
+      "pass": true
+    },
+    "overlap_kinoplex/S/protein_only": {
+      "ap": 0.0779,
+      "seq_only_ap": 0.0753,
+      "pass": true
+    },
+    "overlap_kinoplex/S/seq_only": {
+      "ap": 0.0753,
+      "seq_only_ap": 0.0753,
+      "pass": true
+    },
+    "overlap_kinoplex/T/offgraph": {
+      "ap": 0.1522,
+      "seq_only_ap": 0.0553,
+      "pass": true
+    },
+    "overlap_kinoplex/T/protein_only": {
+      "ap": 0.1514,
+      "seq_only_ap": 0.0553,
+      "pass": true
+    },
+    "overlap_kinoplex/T/seq_only": {
+      "ap": 0.0553,
+      "seq_only_ap": 0.0553,
+      "pass": true
+    }
+  }
 }
